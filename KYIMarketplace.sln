@@ -1,0 +1,53 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36811.4 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KYIMarketplace", "KYIMarketplace\KYIMarketplace.csproj", "{41C6C6CB-E94A-4891-81BE-1CE027A5CAB5}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{02EA681E-C7D8-13C7-8484-4AC65E1B71E8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{75A7B3E2-3218-4232-BE20-4185ADBA845A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KYIMarketplace.Domain", "KYIMarketplace.Domain\KYIMarketplace.Domain.csproj", "{AA239EE4-8017-4A61-91C1-EFF810D76F5E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KYIMarketplace.Application", "KYIMarketplace.Application\KYIMarketplace.Application.csproj", "{B67B4FFC-68C3-4B86-8BAF-FC66CB7F78ED}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KYIMarketplace.Infrastructure", "KYIMarketplace.Infrastructure\KYIMarketplace.Infrastructure.csproj", "{6E9FD3B4-39DE-46A5-872B-B132D79F8235}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{41C6C6CB-E94A-4891-81BE-1CE027A5CAB5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{41C6C6CB-E94A-4891-81BE-1CE027A5CAB5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{41C6C6CB-E94A-4891-81BE-1CE027A5CAB5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{41C6C6CB-E94A-4891-81BE-1CE027A5CAB5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AA239EE4-8017-4A61-91C1-EFF810D76F5E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AA239EE4-8017-4A61-91C1-EFF810D76F5E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AA239EE4-8017-4A61-91C1-EFF810D76F5E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AA239EE4-8017-4A61-91C1-EFF810D76F5E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B67B4FFC-68C3-4B86-8BAF-FC66CB7F78ED}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B67B4FFC-68C3-4B86-8BAF-FC66CB7F78ED}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B67B4FFC-68C3-4B86-8BAF-FC66CB7F78ED}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B67B4FFC-68C3-4B86-8BAF-FC66CB7F78ED}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6E9FD3B4-39DE-46A5-872B-B132D79F8235}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6E9FD3B4-39DE-46A5-872B-B132D79F8235}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6E9FD3B4-39DE-46A5-872B-B132D79F8235}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6E9FD3B4-39DE-46A5-872B-B132D79F8235}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{41C6C6CB-E94A-4891-81BE-1CE027A5CAB5} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{AA239EE4-8017-4A61-91C1-EFF810D76F5E} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{B67B4FFC-68C3-4B86-8BAF-FC66CB7F78ED} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{6E9FD3B4-39DE-46A5-872B-B132D79F8235} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {DE5CEEAE-6F3E-44F3-8674-2C5FA4BBCA7D}
+	EndGlobalSection
+EndGlobal
