@@ -1,5 +1,9 @@
 using KYIMarketplace.Application.Common.Interfaces;
+using KYIMarketplace.Domain.Entities.Users;
+using KYIMarketplace.Infrastructure.Identity;
 using KYIMarketplace.Infrastructure.Persistence;
+using KYIMarketplace.Infrastructure.Services;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +32,22 @@ public static class DependencyInjection
                 options.InstanceName = "KYIMarketplace:";
             });
         }
+        else
+        {
+            // fallback для локальної розробки без Redis
+            services.AddDistributedMemoryCache();
+        }
+
+        services.AddSingleton<ICacheService, RedisCacheService>();
+        services.AddSingleton<IFileStorageService, S3StorageService>();
+        services.AddScoped<IEmailService, EmailService>();
+        services.AddScoped<IPaymentService, PaymentService>();
+        services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>();
+        services.AddHttpClient<IGoogleTokenValidator, GoogleTokenValidator>();
+
+        services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddScoped<IPasswordHasher<ApplicationUser>, PasswordHasher<ApplicationUser>>();
+        services.AddScoped<DbInitializer>();
 
         return services;
     }

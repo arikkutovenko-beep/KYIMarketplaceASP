@@ -1,0 +1,15 @@
+global using System.ComponentModel.DataAnnotations;
+global using System.Security.Claims;
+global using KYIMarketplace.Application.Common.Interfaces;
+global using KYIMarketplace.Application.Common.Models;
+global using KYIMarketplace.Common;
+global using KYIMarketplace.Contracts;
+global using KYIMarketplace.Domain.Entities.Catalog;
+global using KYIMarketplace.Domain.Entities.Content;
+global using KYIMarketplace.Domain.Entities.Interactions;
+global using KYIMarketplace.Domain.Entities.Orders;
+global using KYIMarketplace.Domain.Entities.Users;
+global using KYIMarketplace.Domain.Enums;
+global using Microsoft.AspNetCore.Authorization;
+global using Microsoft.AspNetCore.Mvc;
+global using Microsoft.EntityFrameworkCore;
