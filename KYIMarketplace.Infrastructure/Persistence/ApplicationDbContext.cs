@@ -44,6 +44,13 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
 
     public DbSet<Banner> Banners => Set<Banner>();
+    public DbSet<CurrencyRate> CurrencyRates => Set<CurrencyRate>();
+    public DbSet<InfoPage> InfoPages => Set<InfoPage>();
+    public DbSet<FaqItem> FaqItems => Set<FaqItem>();
+    public DbSet<ContactMessage> ContactMessages => Set<ContactMessage>();
+    public DbSet<DeliveryTariff> DeliveryTariffs => Set<DeliveryTariff>();
+    public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
+    public DbSet<ReviewVote> ReviewVotes => Set<ReviewVote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

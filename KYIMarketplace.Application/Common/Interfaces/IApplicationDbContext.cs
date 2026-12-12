@@ -36,6 +36,13 @@ public interface IApplicationDbContext
     DbSet<WishlistItem> WishlistItems { get; }
 
     DbSet<Banner> Banners { get; }
+    DbSet<CurrencyRate> CurrencyRates { get; }
+    DbSet<InfoPage> InfoPages { get; }
+    DbSet<FaqItem> FaqItems { get; }
+    DbSet<ContactMessage> ContactMessages { get; }
+    DbSet<DeliveryTariff> DeliveryTariffs { get; }
+    DbSet<OrderStatusHistory> OrderStatusHistory { get; }
+    DbSet<ReviewVote> ReviewVotes { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

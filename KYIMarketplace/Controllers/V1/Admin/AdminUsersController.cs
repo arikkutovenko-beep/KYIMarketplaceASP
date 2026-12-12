@@ -76,7 +76,14 @@ public class AdminUsersController : ApiControllerBase
 
         if (r.Role == UserRole.Seller && !await _db.Sellers.AnyAsync(s => s.UserId == id, ct))
         {
-            _db.Sellers.Add(new Seller { Name = $"{user.FirstName} {user.LastName}".Trim(), UserId = id });
+            // роль призначає адміністратор - магазин одразу схвалений
+            _db.Sellers.Add(new Seller
+            {
+                Name = $"{user.FirstName} {user.LastName}".Trim(),
+                UserId = id,
+                Status = SellerStatus.Approved,
+                StatusChangedAt = DateTime.UtcNow
+            });
         }
 
         await _db.SaveChangesAsync(ct);

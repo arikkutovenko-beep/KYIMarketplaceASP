@@ -33,6 +33,8 @@ public class AdminOrderQuery
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
     public bool? IsPaid { get; set; }
+    /// <summary>Лише замовлення, що містять товари цього продавця.</summary>
+    public Guid? SellerId { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 20;
 }
@@ -51,7 +53,8 @@ public record AdminOrderListItemDto(
     DeliveryMethod DeliveryMethod,
     int ItemsCount);
 
-public record UpdateOrderStatusRequest(OrderStatus Status, [StringLength(100)] string? TrackingNumber);
+/// <summary>Comment - необов'язковий коментар до зміни статусу (видно в таймлайні замовлення).</summary>
+public record UpdateOrderStatusRequest(OrderStatus Status, [StringLength(100)] string? TrackingNumber, [StringLength(500)] string? Comment = null);
 
 // ---------- Categories ----------
 public record AdminCategoryDto(Guid Id, string NameUk, string NameEn, string Slug, string? IconUrl, int DisplayOrder, Guid? ParentCategoryId);

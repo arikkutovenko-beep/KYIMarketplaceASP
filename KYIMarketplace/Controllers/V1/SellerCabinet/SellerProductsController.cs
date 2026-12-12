@@ -1,7 +1,8 @@
-namespace KYIMarketplace.Controllers.V1;
+namespace KYIMarketplace.Controllers.V1.SellerCabinet;
 
 /// <summary>Кабінет продавця: список та керування власними товарами.</summary>
 [Authorize(Roles = "Seller")]
+[RequireApprovedSeller]
 [Route("api/v1/seller/products")]
 public class SellerProductsController : ProductManagementControllerBase
 {

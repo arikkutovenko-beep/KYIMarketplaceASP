@@ -12,14 +12,17 @@ public class OrdersController : ApiControllerBase
     private readonly IPaymentService _payment;
     private readonly IEmailService _email;
     private readonly ILogger<OrdersController> _logger;
+    private readonly IConfiguration _cfg;
 
     public OrdersController(
         IApplicationDbContext db,
         CartStorage cart,
         IPaymentService payment,
         IEmailService email,
-        ILogger<OrdersController> logger)
+        ILogger<OrdersController> logger,
+        IConfiguration cfg)
     {
+        _cfg = cfg;
         _db = db;
         _cart = cart;
         _payment = payment;
@@ -41,7 +44,7 @@ public class OrdersController : ApiControllerBase
 
         var ids = lines.Keys.ToList();
         var prices = await _db.ProductVariants.AsNoTracking()
-            .Where(v => ids.Contains(v.Id) && v.Product.IsActive)
+            .Where(v => ids.Contains(v.Id) && v.Product.IsActive && v.Product.Seller.Status == SellerStatus.Approved)
             .ToDictionaryAsync(v => v.Id, v => v.Price, ct);
         var subTotal = prices.Sum(p => p.Value * lines[p.Key]);
 
@@ -83,7 +86,7 @@ public class OrdersController : ApiControllerBase
         var ids = lines.Keys.ToList();
         var variants = await _db.ProductVariants
             .Include(v => v.Product)
-            .Where(v => ids.Contains(v.Id) && v.Product.IsActive)
+            .Where(v => ids.Contains(v.Id) && v.Product.IsActive && v.Product.Seller.Status == SellerStatus.Approved)
             .ToListAsync(ct);
 
         if (variants.Count != lines.Count)
@@ -106,6 +109,10 @@ public class OrdersController : ApiControllerBase
             if (promoError != null) return Fail(400, promoError, "INVALID_PROMO");
             discount = PromoCodeRules.Discount(promo!, subTotal);
         }
+
+        // Доставка (безкоштовна від порогу тарифу; поріг рахується від суми після знижки)
+        var shipping = await ShippingCalculator.QuoteAsync(_db, r.DeliveryMethod, subTotal - discount, ct);
+        if (shipping == null) return Fail(400, "Цей спосіб доставки тимчасово недоступний.", "DELIVERY_UNAVAILABLE");
 
         // Атомарне резервування складу (захист від продажу одного залишку двічі)
         var reserved = new List<(Guid VariantId, int Qty)>();
@@ -139,9 +146,11 @@ public class OrdersController : ApiControllerBase
             DeliveryAddress = address,
             SubTotal = subTotal,
             DiscountAmount = discount,
-            TotalAmount = subTotal - discount,
+            ShippingCost = shipping.Cost,
+            TotalAmount = subTotal - discount + shipping.Cost,
             PromoCodeId = promo?.Id
         };
+        OrderTimeline.Record(_db, order, OrderStatus.New, uid);
 
         foreach (var v in variants)
         {
@@ -152,7 +161,8 @@ public class OrdersController : ApiControllerBase
                 ProductVariantId = v.Id,
                 ProductNameSnapshot = name,
                 UnitPriceSnapshot = v.Price,
-                Quantity = qty
+                Quantity = qty,
+                SellerId = v.Product.SellerId
             });
             v.Product.SalesCount += qty;
         }
@@ -189,6 +199,7 @@ public class OrdersController : ApiControllerBase
 
         await _email.TrySendAsync(_logger, order.CustomerEmail, $"Замовлення {order.OrderNumber} - KYI Marketplace",
             EmailTemplates.OrderCreated(order), ct);
+        await NotifySellersAsync(order, ct);
 
         return StatusCode(StatusCodes.Status201Created,
             new CheckoutResponse(order.Id, order.OrderNumber, order.TotalAmount, paymentUrl));
@@ -234,7 +245,7 @@ public class OrdersController : ApiControllerBase
         if (order.IsPaid) return Ok();
 
         order.IsPaid = true;
-        if (order.Status is OrderStatus.New or OrderStatus.Confirmed) order.Status = OrderStatus.Paid;
+        if (order.Status is OrderStatus.New or OrderStatus.Confirmed) OrderTimeline.SetStatus(_db, order, OrderStatus.Paid, comment: "Оплату отримано");
         await _db.SaveChangesAsync(ct);
 
         await _email.TrySendAsync(_logger, order.CustomerEmail, $"Замовлення {order.OrderNumber}: оплачено",
@@ -307,8 +318,11 @@ public class OrdersController : ApiControllerBase
             return Fail(409, "Це замовлення вже не можна скасувати.", "CANNOT_CANCEL");
         if (order.IsPaid)
             return Fail(409, "Замовлення оплачено - для скасування зверніться до підтримки.", "ALREADY_PAID");
+        if (order.Items.Any(i => i.FulfillmentStatus == FulfillmentStatus.Shipped))
+            return Fail(409, "Частину замовлення вже відправлено - скасування неможливе.", "ALREADY_SHIPPED");
 
-        order.Status = OrderStatus.Cancelled;
+        OrderTimeline.SetStatus(_db, order, OrderStatus.Cancelled, uid, "Скасовано покупцем");
+        foreach (var item in order.Items) item.FulfillmentStatus = FulfillmentStatus.Cancelled;
         await _db.SaveChangesAsync(ct);
         await OrderStockHelper.RestoreStockAsync(_db, order, ct);
 
@@ -319,6 +333,23 @@ public class OrdersController : ApiControllerBase
     }
 
     // ---------- helpers ----------
+
+    /// <summary>Лист кожному продавцю, чиї товари є в замовленні (лише його позиції).</summary>
+    private async Task NotifySellersAsync(Order order, CancellationToken ct)
+    {
+        var sellerIds = order.Items.Select(i => i.SellerId).Distinct().ToList();
+        var sellers = await _db.Sellers.AsNoTracking()
+            .Where(s => sellerIds.Contains(s.Id) && s.User != null)
+            .Select(s => new { s.Id, s.Name, Email = s.User!.Email })
+            .ToListAsync(ct);
+
+        var link = $"{FrontendUrl(_cfg)}/seller/orders/{order.Id}";
+        foreach (var s in sellers)
+        {
+            await _email.TrySendAsync(_logger, s.Email, $"Нове замовлення {order.OrderNumber} - KYI Marketplace",
+                EmailTemplates.SellerNewOrder(s.Name, order, order.Items.Where(i => i.SellerId == s.Id), link), ct);
+        }
+    }
 
     private sealed class PaymentWebhookPayload
     {

@@ -98,6 +98,22 @@ public static class PasswordPolicy
         && password.Any(char.IsDigit);
 }
 
+public static class BirthDateRules
+{
+    public const int MinAge = 13;
+
+    /// <summary>null - дата коректна або не вказана; інакше - текст помилки.</summary>
+    public static string? Validate(DateOnly? birthDate)
+    {
+        if (birthDate == null) return null;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (birthDate > today) return "Дата народження не може бути в майбутньому.";
+        if (birthDate < new DateOnly(1900, 1, 1)) return "Некоректна дата народження.";
+        if (birthDate > today.AddYears(-MinAge)) return $"Реєстрація доступна з {MinAge} років.";
+        return null;
+    }
+}
+
 public static class DateHelper
 {
     public static DateTime AsUtc(DateTime d) => d.Kind switch

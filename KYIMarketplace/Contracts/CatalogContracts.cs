@@ -84,7 +84,8 @@ public record ProductDetailsDto(
     SellerInfoDto Seller,
     List<BreadcrumbDto> Breadcrumbs,
     List<VariantDto> Variants,
-    List<ProductAttributeDto> Attributes);
+    List<ProductAttributeDto> Attributes,
+    int QuestionsCount = 0);
 
 public class ProductListQuery
 {
@@ -97,6 +98,9 @@ public class ProductListQuery
     public decimal? MaxPrice { get; set; }
     public bool? InStock { get; set; }
     public bool? OnSale { get; set; }
+
+    /// <summary>Мінімальний середній рейтинг (1..5), наприклад 4 - "4★ і вище".</summary>
+    public double? MinRating { get; set; }
 
     /// <summary>Фільтри за характеристиками у форматі "{attributeDefinitionId}:{value}", можна повторювати.</summary>
     public List<string>? Attr { get; set; }
@@ -116,6 +120,14 @@ public record SuggestResponse(List<SuggestProductDto> Products, List<BreadcrumbD
 public record FacetDto(Guid Id, string Name, int Count);
 public record AttributeValueFacetDto(string ValueUk, string ValueEn, int Count);
 public record AttributeFacetDto(Guid Id, string NameUk, string NameEn, string? UnitUk, string? UnitEn, List<AttributeValueFacetDto> Values);
-public record ProductFiltersDto(decimal? MinPrice, decimal? MaxPrice, List<FacetDto> Brands, List<FacetDto> Sellers, List<AttributeFacetDto> Attributes);
+public record CategoryFacetDto(Guid Id, string Slug, string NameUk, string NameEn, int Count);
+public record RatingFacetDto(int MinRating, int Count);
+
+/// <summary>
+/// Categories - категорії, в яких знайдено товари (з кількістю); Ratings - скільки товарів з рейтингом "N★ і вище";
+/// TotalCount - скільки всього товарів знайдено без урахування фільтрів.
+/// </summary>
+public record ProductFiltersDto(decimal? MinPrice, decimal? MaxPrice, List<FacetDto> Brands, List<FacetDto> Sellers, List<AttributeFacetDto> Attributes,
+    List<CategoryFacetDto>? Categories = null, List<RatingFacetDto>? Ratings = null, int TotalCount = 0);
 
 public record BannerDto(Guid Id, string TitleUk, string TitleEn, string ImageUrl, string TargetUrl, int SortOrder, bool IsActive);

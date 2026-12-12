@@ -22,6 +22,15 @@ public static class ProductProjections
         p.CreatedAt);
 }
 
+public static class SellerMapper
+{
+    public static readonly Expression<Func<Seller, SellerInfoDto>> Info = s =>
+        new SellerInfoDto(s.Id, s.Name, s.Description, s.LogoUrl, s.Rating, s.Status, s.StatusReason);
+
+    public static SellerInfoDto ToInfo(Seller s) =>
+        new(s.Id, s.Name, s.Description, s.LogoUrl, s.Rating, s.Status, s.StatusReason);
+}
+
 public static class UserMapper
 {
     public static async Task<UserProfileDto> ToProfileAsync(IApplicationDbContext db, ApplicationUser u, CancellationToken ct)
@@ -31,12 +40,13 @@ public static class UserMapper
         {
             seller = await db.Sellers.AsNoTracking()
                 .Where(s => s.UserId == u.Id)
-                .Select(s => new SellerInfoDto(s.Id, s.Name, s.Description, s.LogoUrl, s.Rating))
+                .Select(SellerMapper.Info)
                 .FirstOrDefaultAsync(ct);
         }
 
         return new UserProfileDto(u.Id, u.Email, u.EmailConfirmed, u.FirstName, u.LastName, u.PhoneNumber,
-            u.AvatarUrl, u.Role.ToString(), u.PasswordHash != null, seller, u.CreatedAt);
+            u.AvatarUrl, u.Role.ToString(), u.PasswordHash != null, seller, u.CreatedAt,
+            u.BirthDate, u.MarketingOptIn, u.TermsAcceptedAt);
     }
 
     public static AddressDto ToDto(UserAddress a) =>
@@ -61,16 +71,32 @@ public static class OrderMapper
             })
             .ToListAsync(ct)).ToDictionary(x => x.Id);
 
+        var sellerIds = orders.SelectMany(o => o.Items).Select(i => i.SellerId).Distinct().ToList();
+        var sellers = await db.Sellers.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => sellerIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+
+        var orderIds = orders.Select(o => o.Id).ToList();
+        var history = (await db.OrderStatusHistory.AsNoTracking()
+            .Where(h => orderIds.Contains(h.OrderId))
+            .OrderBy(h => h.CreatedAt)
+            .Select(h => new { h.OrderId, Entry = new OrderTimelineEntryDto(h.Status, h.CreatedAt, h.Comment) })
+            .ToListAsync(ct))
+            .GroupBy(h => h.OrderId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Entry).ToList());
+
         return orders.Select(o => new OrderDto(
             o.Id, o.OrderNumber, o.Status, o.CreatedAt, o.DeliveryMethod, o.PaymentMethod, o.IsPaid,
-            o.DeliveryCity, o.DeliveryAddress, o.TrackingNumber, o.SubTotal, o.DiscountAmount, o.TotalAmount,
+            o.DeliveryCity, o.DeliveryAddress, o.TrackingNumber, o.SubTotal, o.DiscountAmount, o.ShippingCost, o.TotalAmount,
             o.PromoCode?.Code, o.CustomerFirstName, o.CustomerLastName, o.CustomerPhone, o.CustomerEmail, o.UserId,
             o.Items.OrderBy(i => i.CreatedAt).Select(i =>
             {
                 info.TryGetValue(i.ProductVariantId, out var x);
                 return new OrderItemDto(i.ProductVariantId, i.ProductNameSnapshot, i.UnitPriceSnapshot,
-                    i.Quantity, i.UnitPriceSnapshot * i.Quantity, x?.Image, x?.Slug);
-            }).ToList())).ToList();
+                    i.Quantity, i.UnitPriceSnapshot * i.Quantity, x?.Image, x?.Slug,
+                    i.SellerId, sellers.GetValueOrDefault(i.SellerId), i.FulfillmentStatus, i.TrackingNumber);
+            }).ToList(),
+            history.GetValueOrDefault(o.Id) ?? new List<OrderTimelineEntryDto> { new(o.Status, o.CreatedAt, null) })).ToList();
     }
 }
 
@@ -97,6 +123,7 @@ public static class OrderStockHelper
 
 public static class RatingHelper
 {
+    /// <summary>Перерахунок рейтингу товару та рейтингу його продавця (за всіма схваленими відгуками на товари магазину).</summary>
     public static async Task RecalculateAsync(IApplicationDbContext db, Guid productId, CancellationToken ct)
     {
         var stats = await db.Reviews
@@ -110,6 +137,24 @@ public static class RatingHelper
 
         product.ReviewsCount = stats?.Count ?? 0;
         product.AverageRating = stats == null ? 0 : Math.Round(stats.Avg, 2);
+        await db.SaveChangesAsync(ct);
+
+        await RecalculateSellerAsync(db, product.SellerId, ct);
+    }
+
+    public static async Task RecalculateSellerAsync(IApplicationDbContext db, Guid sellerId, CancellationToken ct)
+    {
+        var avg = await db.Reviews
+            .Where(r => r.Product.SellerId == sellerId && r.Status == ModerationStatus.Approved)
+            .AverageAsync(r => (double?)r.Rating, ct);
+
+        var seller = await db.Sellers.FirstOrDefaultAsync(s => s.Id == sellerId, ct);
+        if (seller == null) return;
+
+        // офіційний магазин без відгуків зберігає стартовий рейтинг
+        if (avg == null && seller.IsOfficialPlatform) return;
+
+        seller.Rating = avg == null ? 0 : Math.Round(avg.Value, 2);
         await db.SaveChangesAsync(ct);
     }
 }

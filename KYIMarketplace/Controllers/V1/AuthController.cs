@@ -40,16 +40,25 @@ public class AuthController : ApiControllerBase
 
     [HttpPost("register")]
     public Task<IActionResult> Register([FromBody] RegisterRequest r, CancellationToken ct) =>
-        RegisterInternalAsync(r.FirstName, r.LastName, r.PhoneNumber, r.Email, r.Password, UserRole.Customer, null, null, ct);
+        RegisterInternalAsync(r.FirstName, r.LastName, r.PhoneNumber, r.Email, r.Password, UserRole.Customer, null, null,
+            r.BirthDate, r.MarketingOptIn, r.AcceptTerms, ct);
 
     [HttpPost("register-seller")]
     public Task<IActionResult> RegisterSeller([FromBody] RegisterSellerRequest r, CancellationToken ct) =>
-        RegisterInternalAsync(r.FirstName, r.LastName, r.PhoneNumber, r.Email, r.Password, UserRole.Seller, r.ShopName, r.ShopDescription, ct);
+        RegisterInternalAsync(r.FirstName, r.LastName, r.PhoneNumber, r.Email, r.Password, UserRole.Seller, r.ShopName, r.ShopDescription,
+            r.BirthDate, r.MarketingOptIn, r.AcceptTerms, ct);
 
     private async Task<IActionResult> RegisterInternalAsync(
         string firstName, string lastName, string phoneRaw, string emailRaw, string password,
-        UserRole role, string? shopName, string? shopDescription, CancellationToken ct)
+        UserRole role, string? shopName, string? shopDescription,
+        DateOnly? birthDate, bool marketingOptIn, bool acceptTerms, CancellationToken ct)
     {
+        if (!acceptTerms)
+            return Fail(400, "Потрібно прийняти Умови використання та Політику конфіденційності.", "TERMS_NOT_ACCEPTED");
+
+        var birthError = BirthDateRules.Validate(birthDate);
+        if (birthError != null) return Fail(400, birthError, "INVALID_BIRTH_DATE");
+
         var email = emailRaw.Trim().ToLowerInvariant();
         if (!PasswordPolicy.IsValid(password)) return Fail(400, PasswordPolicy.Message, "WEAK_PASSWORD");
 
@@ -68,23 +77,36 @@ public class AuthController : ApiControllerBase
             LastName = lastName.Trim(),
             PhoneNumber = phone,
             Role = role,
-            EmailConfirmed = !RequireConfirmedEmail
+            EmailConfirmed = !RequireConfirmedEmail,
+            BirthDate = birthDate,
+            MarketingOptIn = marketingOptIn,
+            TermsAcceptedAt = DateTime.UtcNow
         };
         user.PasswordHash = _hasher.HashPassword(user, password);
         _db.Users.Add(user);
 
         if (role == UserRole.Seller)
         {
-            _db.Sellers.Add(new Seller { Name = shopName!.Trim(), Description = shopDescription?.Trim(), UserId = user.Id });
+            // новий магазин чекає на схвалення адміністратором (до того товари не публікуються)
+            _db.Sellers.Add(new Seller
+            {
+                Name = shopName!.Trim(),
+                Description = shopDescription?.Trim(),
+                UserId = user.Id,
+                Status = SellerStatus.Pending,
+                StatusChangedAt = DateTime.UtcNow
+            });
         }
 
         await _db.SaveChangesAsync(ct);
         if (!user.EmailConfirmed) await SendConfirmationAsync(user, ct);
 
-        return StatusCode(StatusCodes.Status201Created,
-            new MessageResponse(user.EmailConfirmed
-                ? "Реєстрація успішна."
-                : "Реєстрація успішна. Перевірте пошту, щоб підтвердити електронну адресу."));
+        var message = user.EmailConfirmed
+            ? "Реєстрація успішна."
+            : "Реєстрація успішна. Перевірте пошту, щоб підтвердити електронну адресу.";
+        if (role == UserRole.Seller) message += " Магазин почне працювати після перевірки адміністратором.";
+
+        return StatusCode(StatusCodes.Status201Created, new MessageResponse(message));
     }
 
     // ---------- Підтвердження пошти ----------
@@ -169,7 +191,9 @@ public class AuthController : ApiControllerBase
                 FirstName = info.FirstName ?? email.Split('@')[0],
                 LastName = info.LastName ?? string.Empty,
                 AvatarUrl = info.PictureUrl,
-                Role = UserRole.Customer
+                Role = UserRole.Customer,
+                MarketingOptIn = r.MarketingOptIn,
+                TermsAcceptedAt = r.AcceptTerms ? DateTime.UtcNow : null
             };
             _db.Users.Add(user);
         }

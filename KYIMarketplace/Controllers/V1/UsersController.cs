@@ -49,8 +49,13 @@ public class UsersController : ApiControllerBase
             user.PhoneNumber = phone;
         }
 
+        var birthError = BirthDateRules.Validate(r.BirthDate);
+        if (birthError != null) return Fail(400, birthError, "INVALID_BIRTH_DATE");
+
         user.FirstName = r.FirstName.Trim();
         user.LastName = r.LastName.Trim();
+        user.BirthDate = r.BirthDate;
+        if (r.MarketingOptIn != null) user.MarketingOptIn = r.MarketingOptIn.Value;
         await _db.SaveChangesAsync(ct);
         return await UserMapper.ToProfileAsync(_db, user, ct);
     }
@@ -110,8 +115,16 @@ public class UsersController : ApiControllerBase
 
         seller.Name = r.Name.Trim();
         seller.Description = r.Description?.Trim();
+
+        // відхилену заявку можна виправити й подати повторно
+        if (seller.Status == SellerStatus.Rejected)
+        {
+            seller.Status = SellerStatus.Pending;
+            seller.StatusChangedAt = DateTime.UtcNow;
+        }
+
         await _db.SaveChangesAsync(ct);
-        return new SellerInfoDto(seller.Id, seller.Name, seller.Description, seller.LogoUrl, seller.Rating);
+        return SellerMapper.ToInfo(seller);
     }
 
     [Authorize(Roles = "Seller")]
@@ -130,7 +143,7 @@ public class UsersController : ApiControllerBase
         await _db.SaveChangesAsync(ct);
         await ImageUploadHelper.TryDeleteAsync(_storage, old, ct);
 
-        return new SellerInfoDto(seller.Id, seller.Name, seller.Description, seller.LogoUrl, seller.Rating);
+        return SellerMapper.ToInfo(seller);
     }
 
     // ---------- Адреси доставки ----------
@@ -241,7 +254,7 @@ public class UsersController : ApiControllerBase
     {
         var uid = CurrentUserId;
         return await _db.WishlistItems.AsNoTracking()
-            .Where(w => w.UserId == uid && w.Product.IsActive)
+            .Where(w => w.UserId == uid && w.Product.IsActive && w.Product.Seller.Status == SellerStatus.Approved)
             .OrderByDescending(w => w.CreatedAt)
             .Select(w => w.Product)
             .Select(ProductProjections.ListItem)
@@ -260,7 +273,7 @@ public class UsersController : ApiControllerBase
     public async Task<IActionResult> AddToWishlist(Guid productId, CancellationToken ct)
     {
         var uid = CurrentUserId!.Value;
-        if (!await _db.Products.AnyAsync(p => p.Id == productId && p.IsActive, ct)) return Fail(404, "Товар не знайдено.");
+        if (!await _db.Products.AnyAsync(p => p.Id == productId && p.IsActive && p.Seller.Status == SellerStatus.Approved, ct)) return Fail(404, "Товар не знайдено.");
 
         if (!await _db.WishlistItems.AnyAsync(w => w.UserId == uid && w.ProductId == productId, ct))
         {

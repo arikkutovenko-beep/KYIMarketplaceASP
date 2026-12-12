@@ -10,7 +10,12 @@
 
 Не змінено: решта Domain-сутностей, сервіси (Email, Redis, S3, NovaPoshta, Payment), ApplicationDbContext, Dockerfile, docker-compose.yml.
 
-Команди:  docker compose up -d
-          dotnet restore && dotnet build
-          dotnet ef migrations add Initial -p KYIMarketplace.Infrastructure -s KYIMarketplace
-          dotnet run --project KYIMarketplace   (ASPNETCORE_ENVIRONMENT=Development)
+Команди:
+  Усе в Docker (API + PostgreSQL + Redis):   docker compose up -d --build   -> http://localhost:8080/swagger
+  Локально:                                    docker compose up -d postgres redis
+                                               dotnet run --project KYIMarketplace   (ASPNETCORE_ENVIRONMENT=Development)
+  Міграції (dotnet-ef підключено як локальний інструмент):
+                                               dotnet tool restore
+                                               dotnet ef migrations add <Name> -p KYIMarketplace.Infrastructure -s KYIMarketplace
+  Міграції застосовуються автоматично під час старту API (DbInitializer).
+  Налаштування для Docker - у .env (приклад: .env.example).

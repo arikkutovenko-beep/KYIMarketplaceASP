@@ -35,9 +35,22 @@ public record ReviewDto(
     bool IsVerifiedPurchase,
     DateTime CreatedAt,
     List<string> Images,
-    bool IsMine);
+    bool IsMine,
+    string? VariantName = null,
+    int HelpfulCount = 0,
+    int NotHelpfulCount = 0,
+    /// <summary>Голос поточного користувача: true - "Корисно", false - "Ні", null - не голосував.</summary>
+    bool? MyVote = null);
 
-public record RatingSummaryDto(double Average, int Count, Dictionary<int, int> Distribution);
+/// <summary>
+/// Distribution - кількість відгуків для кожної оцінки 1..5; DistributionPercent - те саме у відсотках.
+/// WithPhotosCount / VerifiedCount - лічильники для фільтрів "З фото" і "Перевірені покупки".
+/// </summary>
+public record RatingSummaryDto(double Average, int Count, Dictionary<int, int> Distribution,
+    Dictionary<int, int>? DistributionPercent = null, int WithPhotosCount = 0, int VerifiedCount = 0);
+
+public record ReviewVoteRequest(bool IsHelpful);
+public record ReviewVoteResultDto(Guid ReviewId, int HelpfulCount, int NotHelpfulCount, bool? MyVote);
 public record ReviewListDto(RatingSummaryDto Summary, PaginatedList<ReviewDto> Reviews);
 public record ReviewEligibilityDto(bool CanReview, bool AlreadyReviewed, bool HasPurchased);
 

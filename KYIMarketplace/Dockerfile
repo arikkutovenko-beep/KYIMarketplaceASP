@@ -12,7 +12,11 @@ EXPOSE 8081
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
+# спочатку лише файли проєктів - шар restore кешується, поки не змінюються залежності
 COPY ["KYIMarketplace/KYIMarketplace.csproj", "KYIMarketplace/"]
+COPY ["KYIMarketplace.Application/KYIMarketplace.Application.csproj", "KYIMarketplace.Application/"]
+COPY ["KYIMarketplace.Domain/KYIMarketplace.Domain.csproj", "KYIMarketplace.Domain/"]
+COPY ["KYIMarketplace.Infrastructure/KYIMarketplace.Infrastructure.csproj", "KYIMarketplace.Infrastructure/"]
 RUN dotnet restore "./KYIMarketplace/KYIMarketplace.csproj"
 COPY . .
 WORKDIR "/src/KYIMarketplace"
@@ -27,4 +31,8 @@ RUN dotnet publish "./KYIMarketplace.csproj" -c $BUILD_CONFIGURATION -o /app/pub
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+# тека для фото (локальне сховище) - доступна на запис користувачу застосунку; у compose монтується як том
+USER root
+RUN mkdir -p /app/uploads && chown -R $APP_UID /app/uploads
+USER $APP_UID
 ENTRYPOINT ["dotnet", "KYIMarketplace.dll"]

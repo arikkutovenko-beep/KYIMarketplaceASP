@@ -39,7 +39,11 @@ public static class DependencyInjection
         }
 
         services.AddSingleton<ICacheService, RedisCacheService>();
-        services.AddSingleton<IFileStorageService, S3StorageService>();
+        // Сховище фото: Local (диск сервера / том Docker) або S3 (будь-яке S3-сумісне сховище)
+        if (string.Equals(configuration["Storage:Provider"], "S3", StringComparison.OrdinalIgnoreCase))
+            services.AddSingleton<IFileStorageService, S3StorageService>();
+        else
+            services.AddSingleton<IFileStorageService, LocalFileStorageService>();
         services.AddScoped<IEmailService, EmailService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>();

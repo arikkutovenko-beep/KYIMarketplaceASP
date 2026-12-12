@@ -35,6 +35,7 @@ public class AdminOrdersController : ApiControllerBase
 
         if (f.Status != null) q = q.Where(o => o.Status == f.Status);
         if (f.IsPaid != null) q = q.Where(o => o.IsPaid == f.IsPaid);
+        if (f.SellerId != null) q = q.Where(o => o.Items.Any(i => i.SellerId == f.SellerId));
         if (f.From != null)
         {
             var from = DateHelper.AsUtc(f.From.Value);
@@ -96,8 +97,16 @@ public class AdminOrdersController : ApiControllerBase
             if (!Transitions[order.Status].Contains(r.Status))
                 return Fail(409, $"Перехід зі статусу {order.Status} у {r.Status} неможливий.", "INVALID_TRANSITION");
 
-            order.Status = r.Status;
+            OrderTimeline.SetStatus(_db, order, r.Status, CurrentUserId, r.Comment);
             if (r.Status == OrderStatus.Paid) order.IsPaid = true;
+
+            // синхронізуємо стан позицій продавців зі статусом замовлення
+            foreach (var item in order.Items)
+            {
+                if (r.Status == OrderStatus.Cancelled) item.FulfillmentStatus = FulfillmentStatus.Cancelled;
+                else if (r.Status is OrderStatus.Shipped or OrderStatus.Delivered && item.FulfillmentStatus != FulfillmentStatus.Cancelled)
+                    item.FulfillmentStatus = FulfillmentStatus.Shipped;
+            }
             if (r.Status == OrderStatus.Delivered && order.PaymentMethod == PaymentMethod.CashOnDelivery) order.IsPaid = true;
         }
 

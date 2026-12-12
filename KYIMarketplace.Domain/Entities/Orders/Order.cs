@@ -33,4 +33,10 @@ public class Order : BaseEntity
     public PromoCode? PromoCode { get; set; }
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
+
+    /// <summary>Вартість доставки (за тарифом способу доставки; 0, якщо сума досягла порогу безкоштовної доставки).</summary>
+    public decimal ShippingCost { get; set; }
+
+    /// <summary>Історія статусів - таймлайн замовлення (оформлено / підтверджено / відправлено / доставлено).</summary>
+    public ICollection<OrderStatusHistory> StatusHistory { get; set; } = new List<OrderStatusHistory>();
 }

@@ -54,7 +54,7 @@ public class QuestionsController : ApiControllerBase
     {
         var uid = CurrentUserId!.Value;
         if (await IsBlockedAsync(uid, ct)) return Fail(403, "Ви не можете ставити питання.", "USER_BLOCKED");
-        if (!await _db.Products.AnyAsync(p => p.Id == productId && p.IsActive, ct)) return Fail(404, "Товар не знайдено.");
+        if (!await _db.Products.AnyAsync(p => p.Id == productId && p.IsActive && p.Seller.Status == SellerStatus.Approved, ct)) return Fail(404, "Товар не знайдено.");
 
         _db.ProductQuestions.Add(new ProductQuestion
         {

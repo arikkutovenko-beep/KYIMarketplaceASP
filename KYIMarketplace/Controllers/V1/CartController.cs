@@ -111,7 +111,7 @@ public class CartController : ApiControllerBase
             {
                 var ids = guest.Keys.ToList();
                 var stocks = await _db.ProductVariants.AsNoTracking()
-                    .Where(v => ids.Contains(v.Id) && v.Product.IsActive)
+                    .Where(v => ids.Contains(v.Id) && v.Product.IsActive && v.Product.Seller.Status == SellerStatus.Approved)
                     .ToDictionaryAsync(v => v.Id, v => v.StockQuantity, ct);
 
                 var userLines = await _storage.LoadAsync(uid, null, ct);
@@ -136,7 +136,7 @@ public class CartController : ApiControllerBase
 
     private async Task<int?> StockOfAsync(Guid variantId, CancellationToken ct) =>
         await _db.ProductVariants.AsNoTracking()
-            .Where(v => v.Id == variantId && v.Product.IsActive)
+            .Where(v => v.Id == variantId && v.Product.IsActive && v.Product.Seller.Status == SellerStatus.Approved)
             .Select(v => (int?)v.StockQuantity)
             .FirstOrDefaultAsync(ct);
 
@@ -146,7 +146,7 @@ public class CartController : ApiControllerBase
 
         var ids = lines.Keys.ToList();
         var rows = await _db.ProductVariants.AsNoTracking()
-            .Where(v => ids.Contains(v.Id) && v.Product.IsActive)
+            .Where(v => ids.Contains(v.Id) && v.Product.IsActive && v.Product.Seller.Status == SellerStatus.Approved)
             .Select(v => new
             {
                 v.Id,

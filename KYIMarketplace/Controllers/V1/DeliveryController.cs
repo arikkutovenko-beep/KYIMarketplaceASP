@@ -6,29 +6,78 @@ public class DeliveryController : ApiControllerBase
     private readonly INovaPoshtaService _np;
     private readonly ICacheService _cache;
     private readonly ILogger<DeliveryController> _logger;
+    private readonly IApplicationDbContext _db;
 
-    public DeliveryController(INovaPoshtaService np, ICacheService cache, ILogger<DeliveryController> logger)
+    public DeliveryController(INovaPoshtaService np, ICacheService cache, ILogger<DeliveryController> logger, IApplicationDbContext db)
     {
+        _db = db;
         _np = np;
         _cache = cache;
         _logger = logger;
     }
 
-    /// <summary>Доступні способи доставки та оплати (для сторінки оформлення замовлення).</summary>
+    public const string TariffsCacheKey = "delivery:tariffs";
+
+    private static readonly (DeliveryMethod Method, string Uk, string En)[] DeliveryNames =
+    {
+        (DeliveryMethod.NovaPoshtaBranch, "Відділення Нової пошти", "Nova Poshta branch"),
+        (DeliveryMethod.NovaPoshtaPostomat, "Поштомат Нової пошти", "Nova Poshta parcel locker"),
+        (DeliveryMethod.Courier, "Кур'єрська доставка", "Courier delivery"),
+        (DeliveryMethod.SelfPickup, "Самовивіз", "Self pickup")
+    };
+
+    /// <summary>Доступні способи доставки (з ціною та порогом безкоштовної доставки) та оплати - для сторінки оформлення замовлення.</summary>
     [HttpGet("options")]
-    public ActionResult<DeliveryOptionsResponse> Options() => new DeliveryOptionsResponse(
-        new List<DeliveryOptionDto>
-        {
-            new(nameof(DeliveryMethod.NovaPoshtaBranch), (int)DeliveryMethod.NovaPoshtaBranch, "Відділення Нової пошти", "Nova Poshta branch"),
-            new(nameof(DeliveryMethod.NovaPoshtaPostomat), (int)DeliveryMethod.NovaPoshtaPostomat, "Поштомат Нової пошти", "Nova Poshta parcel locker"),
-            new(nameof(DeliveryMethod.Courier), (int)DeliveryMethod.Courier, "Кур'єрська доставка", "Courier delivery"),
-            new(nameof(DeliveryMethod.SelfPickup), (int)DeliveryMethod.SelfPickup, "Самовивіз", "Self pickup")
-        },
-        new List<DeliveryOptionDto>
+    public async Task<ActionResult<DeliveryOptionsResponse>> Options(CancellationToken ct)
+    {
+        var tariffs = (await GetTariffsAsync(ct)).ToDictionary(t => t.DeliveryMethod);
+
+        var delivery = DeliveryNames
+            .Where(d => !tariffs.TryGetValue(d.Method, out var t) || t.IsActive)
+            .Select(d =>
+            {
+                tariffs.TryGetValue(d.Method, out var t);
+                return new DeliveryOptionDto(d.Method.ToString(), (int)d.Method, d.Uk, d.En,
+                    t?.Price ?? 0m, t?.FreeFrom, t?.EstimatedDaysUk, t?.EstimatedDaysEn);
+            })
+            .ToList();
+
+        return new DeliveryOptionsResponse(delivery, new List<DeliveryOptionDto>
         {
             new(nameof(PaymentMethod.OnlineCard), (int)PaymentMethod.OnlineCard, "Онлайн-оплата карткою", "Online card payment"),
             new(nameof(PaymentMethod.CashOnDelivery), (int)PaymentMethod.CashOnDelivery, "Післяплата", "Cash on delivery")
         });
+    }
+
+    /// <summary>Таблиця тарифів доставки (сторінка "Доставка й оплата").</summary>
+    [HttpGet("tariffs")]
+    public async Task<ActionResult<List<DeliveryTariffDto>>> Tariffs(CancellationToken ct) =>
+        (await GetTariffsAsync(ct)).Where(t => t.IsActive).ToList();
+
+    /// <summary>
+    /// Розрахунок доставки для суми кошика (після знижки за промокодом): вартість для кожного способу
+    /// та скільки залишилось до безкоштовної доставки (плашка "до безкоштовної доставки ще N").
+    /// </summary>
+    [HttpGet("quote")]
+    public async Task<ActionResult<List<ShippingQuoteDto>>> Quote([FromQuery] decimal amount, CancellationToken ct)
+    {
+        if (amount < 0) return Fail(400, "Сума не може бути від'ємною.");
+
+        var tariffs = await _db.DeliveryTariffs.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.DeliveryMethod).ToListAsync(ct);
+        return tariffs.Select(t => ShippingCalculator.Quote(t, amount)).ToList();
+    }
+
+    private async Task<List<DeliveryTariffDto>> GetTariffsAsync(CancellationToken ct)
+    {
+        var cached = await _cache.GetAsync<List<DeliveryTariffDto>>(TariffsCacheKey, ct);
+        if (cached != null) return cached;
+
+        var list = await _db.DeliveryTariffs.AsNoTracking().OrderBy(t => t.DeliveryMethod)
+            .Select(t => new DeliveryTariffDto(t.DeliveryMethod, t.Price, t.FreeFrom, t.EstimatedDaysUk, t.EstimatedDaysEn, t.IsActive))
+            .ToListAsync(ct);
+        await _cache.SetAsync(TariffsCacheKey, list, TimeSpan.FromMinutes(30), ct);
+        return list;
+    }
 
     [HttpGet("np/cities")]
     public async Task<ActionResult<IReadOnlyList<NovaPoshtaCityDto>>> Cities([FromQuery] string? q, CancellationToken ct)

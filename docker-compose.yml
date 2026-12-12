@@ -1,29 +1,36 @@
-﻿services:
+﻿# Повне оточення KYI Marketplace: API + PostgreSQL + Redis.
+#   docker compose up -d --build     - зібрати й запустити все
+#   http://localhost:8080/swagger     - API (Swagger)
+#   http://localhost:8080/health      - перевірка стану
+# Фото зберігаються в томі uploads_data і роздаються API за адресою /uploads/...
+# Значення за замовчуванням підходять для локальної розробки; перевизначте їх у файлі .env (приклад - .env.example).
+
+services:
   postgres:
     image: postgres:16-alpine
-    container_name: kyimarketplace-postgres
+    container_name: ${COMPOSE_PROJECT_NAME:-kyimarketplace}-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: kyimarketplace_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres_password_change_me
+      POSTGRES_DB: ${POSTGRES_DB:-kyimarketplace_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_password_change_me}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d kyimarketplace_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-kyimarketplace_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
   redis:
     image: redis:7-alpine
-    container_name: kyimarketplace-redis
+    container_name: ${COMPOSE_PROJECT_NAME:-kyimarketplace}-redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -32,6 +39,46 @@
       timeout: 5s
       retries: 5
 
+  api:
+    build:
+      context: .
+      dockerfile: KYIMarketplace/Dockerfile
+    image: kyimarketplace-api:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-kyimarketplace}-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-kyimarketplace_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_password_change_me}"
+      ConnectionStrings__Redis: "redis:6379"
+      Jwt__Key: ${JWT_KEY:-DEV_ONLY_change_me_to_a_long_random_string_32+}
+      Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-admin@kyimarketplace.local}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-Admin12345}
+      Storage__Provider: Local
+      Storage__LocalPath: /app/uploads
+      Storage__PublicBaseUrl: "${PUBLIC_API_URL:-http://localhost:8080}/uploads"
+      Frontend__BaseUrl: ${FRONTEND_URL:-http://localhost:3000}
+      Cors__AllowedOrigins__0: ${FRONTEND_URL:-http://localhost:3000}
+      Cors__AllowedOrigins__1: http://localhost:5173
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      NovaPoshta__ApiKey: ${NOVAPOSHTA_API_KEY:-}
+      Currency__UsdRate: ${USD_RATE:-41.5}
+      Email__SmtpHost: ${SMTP_HOST:-}
+      Email__SmtpPort: ${SMTP_PORT:-587}
+      Email__Username: ${SMTP_USER:-}
+      Email__Password: ${SMTP_PASSWORD:-}
+      Email__From: ${SMTP_FROM:-}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    volumes:
+      - uploads_data:/app/uploads
+
 volumes:
   postgres_data:
   redis_data:
+  uploads_data:

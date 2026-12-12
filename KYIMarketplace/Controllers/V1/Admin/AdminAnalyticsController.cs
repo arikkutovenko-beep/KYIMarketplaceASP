@@ -45,7 +45,7 @@ public class AdminAnalyticsController : ApiControllerBase
                 })
                 .OrderByDescending(x => x.Qty).Take(10)
                 .ToListAsync(ct))
-            .Select(x => new PopularProductDto(x.VariantId, x.Name, x.Qty, x.Revenue)).ToList();
+            .Select(x => new PopularProductDto(x.VariantId, x.Name ?? string.Empty, x.Qty, x.Revenue)).ToList();
 
         var daily = (await orders.GroupBy(o => o.CreatedAt.Date)
                 .Select(g => new

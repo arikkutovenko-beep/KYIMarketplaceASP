@@ -7,7 +7,10 @@ public record RegisterRequest(
     [Required, StringLength(100)] string LastName,
     [Required, Phone] string PhoneNumber,
     [Required, EmailAddress, StringLength(256)] string Email,
-    [Required, StringLength(100, MinimumLength = 8)] string Password);
+    [Required, StringLength(100, MinimumLength = 8)] string Password,
+    DateOnly? BirthDate = null,
+    bool MarketingOptIn = false,
+    bool AcceptTerms = false);
 
 public record RegisterSellerRequest(
     [Required, StringLength(100)] string FirstName,
@@ -16,18 +19,29 @@ public record RegisterSellerRequest(
     [Required, EmailAddress, StringLength(256)] string Email,
     [Required, StringLength(100, MinimumLength = 8)] string Password,
     [Required, StringLength(200)] string ShopName,
-    [StringLength(2000)] string? ShopDescription);
+    [StringLength(2000)] string? ShopDescription,
+    DateOnly? BirthDate = null,
+    bool MarketingOptIn = false,
+    bool AcceptTerms = false);
 
 /// <summary>Login - email або номер телефону.</summary>
 public record LoginRequest([Required] string Login, [Required] string Password);
 
-public record GoogleLoginRequest([Required] string IdToken);
+/// <summary>AcceptTerms/MarketingOptIn застосовуються лише при першому вході (створенні акаунта).</summary>
+public record GoogleLoginRequest([Required] string IdToken, bool AcceptTerms = false, bool MarketingOptIn = false);
 public record RefreshRequest([Required] string RefreshToken);
 public record EmailRequest([Required, EmailAddress] string Email);
 public record TokenRequest([Required] string Token);
 public record ResetPasswordRequest([Required] string Token, [Required, StringLength(100, MinimumLength = 8)] string NewPassword);
 
-public record SellerInfoDto(Guid Id, string Name, string? Description, string? LogoUrl, double Rating);
+public record SellerInfoDto(
+    Guid Id,
+    string Name,
+    string? Description,
+    string? LogoUrl,
+    double Rating,
+    SellerStatus Status,
+    string? StatusReason);
 
 public record UserProfileDto(
     Guid Id,
@@ -40,7 +54,10 @@ public record UserProfileDto(
     string Role,
     bool HasPassword,
     SellerInfoDto? Seller,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    DateOnly? BirthDate,
+    bool MarketingOptIn,
+    DateTime? TermsAcceptedAt);
 
 public record AuthResponse(string AccessToken, string RefreshToken, DateTime ExpiresAt, UserProfileDto User);
 
@@ -48,7 +65,9 @@ public record AuthResponse(string AccessToken, string RefreshToken, DateTime Exp
 public record UpdateProfileRequest(
     [Required, StringLength(100)] string FirstName,
     [Required, StringLength(100)] string LastName,
-    [Phone] string? PhoneNumber);
+    [Phone] string? PhoneNumber,
+    DateOnly? BirthDate = null,
+    bool? MarketingOptIn = null);
 
 public record ChangePasswordRequest(string? CurrentPassword, [Required, StringLength(100, MinimumLength = 8)] string NewPassword);
 

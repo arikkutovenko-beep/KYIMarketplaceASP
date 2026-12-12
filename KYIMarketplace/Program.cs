@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 using KYIMarketplace.Application;
 using KYIMarketplace.Infrastructure;
 using KYIMarketplace.Infrastructure.Persistence;
+using KYIMarketplace.Infrastructure.Services;
+using Microsoft.Extensions.FileProviders;
 using KYIMarketplace.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -41,6 +43,7 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddHealthChecks();
 
 // ---------- CORS (React frontend) ----------
 var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
@@ -88,11 +91,25 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// Фото з локального сховища (Storage:Provider = Local)
+if (!string.Equals(app.Configuration["Storage:Provider"], "S3", StringComparison.OrdinalIgnoreCase))
+{
+    var uploadsRoot = LocalFileStorageService.ResolveRoot(app.Configuration);
+    Directory.CreateDirectory(uploadsRoot);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(uploadsRoot),
+        RequestPath = LocalFileStorageService.DefaultRequestPath,
+        OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "public,max-age=604800"
+    });
+}
+
 app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 app.Run();

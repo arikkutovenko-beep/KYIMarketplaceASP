@@ -49,7 +49,11 @@ public record OrderItemDto(
     int Quantity,
     decimal LineTotal,
     string? ImageUrl,
-    string? ProductSlug);
+    string? ProductSlug,
+    Guid SellerId,
+    string? SellerName,
+    FulfillmentStatus FulfillmentStatus,
+    string? TrackingNumber);
 
 public record OrderDto(
     Guid Id,
@@ -64,6 +68,7 @@ public record OrderDto(
     string? TrackingNumber,
     decimal SubTotal,
     decimal DiscountAmount,
+    decimal ShippingCost,
     decimal TotalAmount,
     string? PromoCode,
     string CustomerFirstName,
@@ -71,7 +76,13 @@ public record OrderDto(
     string CustomerPhone,
     string CustomerEmail,
     Guid? UserId,
-    List<OrderItemDto> Items);
+    List<OrderItemDto> Items,
+    List<OrderTimelineEntryDto> Timeline);
 
-public record DeliveryOptionDto(string Code, int Value, string NameUk, string NameEn);
+/// <summary>Запис таймлайну замовлення: статус і момент, коли він був встановлений.</summary>
+public record OrderTimelineEntryDto(OrderStatus Status, DateTime ChangedAt, string? Comment);
+
+/// <summary>Price/FreeFrom/EstimatedDays - з тарифу доставки (для способів оплати - null).</summary>
+public record DeliveryOptionDto(string Code, int Value, string NameUk, string NameEn,
+    decimal? Price = null, decimal? FreeFrom = null, string? EstimatedDaysUk = null, string? EstimatedDaysEn = null);
 public record DeliveryOptionsResponse(List<DeliveryOptionDto> DeliveryMethods, List<DeliveryOptionDto> PaymentMethods);

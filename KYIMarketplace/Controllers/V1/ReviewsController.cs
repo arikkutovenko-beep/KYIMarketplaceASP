@@ -29,6 +29,8 @@ public class ReviewsController : ApiControllerBase
         [FromQuery] int pageSize = 10,
         [FromQuery] string? sort = null,
         [FromQuery] bool withPhotos = false,
+        [FromQuery] bool verified = false,
+        [FromQuery] int? rating = null,
         CancellationToken ct = default)
     {
         var (p, size) = Paging(page, pageSize, 50);
@@ -40,12 +42,19 @@ public class ReviewsController : ApiControllerBase
         var distribution = Enumerable.Range(1, 5).ToDictionary(i => i, i => dist.FirstOrDefault(d => d.Rating == i)?.Count ?? 0);
         var count = distribution.Values.Sum();
         var average = count == 0 ? 0 : Math.Round(distribution.Sum(kv => kv.Key * kv.Value) / (double)count, 2);
+        var percent = distribution.ToDictionary(kv => kv.Key, kv => count == 0 ? 0 : (int)Math.Round(kv.Value * 100.0 / count));
+        var withPhotosCount = await approved.CountAsync(r => r.Images.Any(), ct);
+        var verifiedCount = await approved.CountAsync(r => r.IsVerifiedPurchase, ct);
 
         var q = approved;
         if (withPhotos) q = q.Where(r => r.Images.Any());
+        if (verified) q = q.Where(r => r.IsVerifiedPurchase);
+        if (rating is >= 1 and <= 5) q = q.Where(r => r.Rating == rating);
 
         var ordered = sort switch
         {
+            // "Найкорисніші": за різницею голосів "так" і "ні", далі - новіші
+            "helpful" => q.OrderByDescending(r => r.HelpfulCount - r.NotHelpfulCount).ThenByDescending(r => r.HelpfulCount).ThenByDescending(r => r.CreatedAt),
             "rating_high" => q.OrderByDescending(r => r.Rating).ThenByDescending(r => r.CreatedAt),
             "rating_low" => q.OrderBy(r => r.Rating).ThenByDescending(r => r.CreatedAt),
             _ => q.OrderByDescending(r => r.CreatedAt)
@@ -67,14 +76,19 @@ public class ReviewsController : ApiControllerBase
                 r.Cons,
                 r.IsVerifiedPurchase,
                 r.CreatedAt,
+                r.VariantName,
+                r.HelpfulCount,
+                r.NotHelpfulCount,
+                MyVote = me == null ? null : r.Votes.Where(v => v.UserId == me).Select(v => (bool?)v.IsHelpful).FirstOrDefault(),
                 Images = r.Images.Select(i => i.Url).ToList()
             })
             .ToListAsync(ct);
 
         var items = rows.Select(r => new ReviewDto(r.Id, r.ProductId, ShortName(r.FirstName, r.LastName), r.AvatarUrl,
-            r.Rating, r.Comment, r.Pros, r.Cons, r.IsVerifiedPurchase, r.CreatedAt, r.Images, me != null && r.UserId == me)).ToList();
+            r.Rating, r.Comment, r.Pros, r.Cons, r.IsVerifiedPurchase, r.CreatedAt, r.Images, me != null && r.UserId == me,
+            r.VariantName, r.HelpfulCount, r.NotHelpfulCount, r.MyVote)).ToList();
 
-        return new ReviewListDto(new RatingSummaryDto(average, count, distribution),
+        return new ReviewListDto(new RatingSummaryDto(average, count, distribution, percent, withPhotosCount, verifiedCount),
             new PaginatedList<ReviewDto>(items, total, p, size));
     }
 
@@ -100,7 +114,7 @@ public class ReviewsController : ApiControllerBase
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uid, ct);
         if (user == null || user.IsBlocked) return Fail(403, "Ви не можете залишати відгуки.", "USER_BLOCKED");
 
-        if (!await _db.Products.AnyAsync(p => p.Id == productId && p.IsActive, ct)) return Fail(404, "Товар не знайдено.");
+        if (!await _db.Products.AnyAsync(p => p.Id == productId && p.IsActive && p.Seller.Status == SellerStatus.Approved, ct)) return Fail(404, "Товар не знайдено.");
         if (!await HasPurchasedAsync(uid, productId, ct))
             return Fail(403, "Залишити відгук можуть лише покупці, які отримали цей товар.", "NOT_PURCHASED");
         if (await _db.Reviews.AnyAsync(r => r.ProductId == productId && r.UserId == uid, ct))
@@ -123,6 +137,7 @@ public class ReviewsController : ApiControllerBase
             Pros = form.Pros?.Trim(),
             Cons = form.Cons?.Trim(),
             IsVerifiedPurchase = true,
+            VariantName = await PurchasedVariantNameAsync(uid, productId, ct),
             Status = RequireApproval ? ModerationStatus.Pending : ModerationStatus.Approved
         };
 
@@ -180,6 +195,63 @@ public class ReviewsController : ApiControllerBase
         return NoContent();
     }
 
+    // ---------- "Корисно? Так / Ні" ----------
+
+    /// <summary>Голос за корисність відгуку. Повторний виклик змінює голос; за власний відгук голосувати не можна.</summary>
+    [Authorize]
+    [HttpPut("reviews/{id:guid}/vote")]
+    public async Task<ActionResult<ReviewVoteResultDto>> Vote(Guid id, [FromBody] ReviewVoteRequest r, CancellationToken ct)
+    {
+        var uid = CurrentUserId!.Value;
+        var review = await _db.Reviews.FirstOrDefaultAsync(x => x.Id == id && x.Status == ModerationStatus.Approved, ct);
+        if (review == null) return Fail(404, "Відгук не знайдено.");
+        if (review.UserId == uid) return Fail(400, "Не можна голосувати за власний відгук.", "OWN_REVIEW");
+
+        var vote = await _db.ReviewVotes.FirstOrDefaultAsync(v => v.ReviewId == id && v.UserId == uid, ct);
+        if (vote == null)
+        {
+            _db.ReviewVotes.Add(new ReviewVote { ReviewId = id, UserId = uid, IsHelpful = r.IsHelpful });
+        }
+        else
+        {
+            vote.IsHelpful = r.IsHelpful;
+        }
+
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Fail(409, "Голос уже враховано. Оновіть сторінку.", "VOTE_CONFLICT");
+        }
+
+        return await RecountVotesAsync(review, r.IsHelpful, ct);
+    }
+
+    [Authorize]
+    [HttpDelete("reviews/{id:guid}/vote")]
+    public async Task<ActionResult<ReviewVoteResultDto>> RemoveVote(Guid id, CancellationToken ct)
+    {
+        var uid = CurrentUserId!.Value;
+        var review = await _db.Reviews.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (review == null) return Fail(404, "Відгук не знайдено.");
+
+        await _db.ReviewVotes.Where(v => v.ReviewId == id && v.UserId == uid).ExecuteDeleteAsync(ct);
+        return await RecountVotesAsync(review, null, ct);
+    }
+
+    /// <summary>Перерахунок денормалізованих лічильників з таблиці голосів (стійко до паралельних голосів).</summary>
+    private async Task<ReviewVoteResultDto> RecountVotesAsync(Review review, bool? myVote, CancellationToken ct)
+    {
+        var counts = await _db.ReviewVotes.Where(v => v.ReviewId == review.Id)
+            .GroupBy(v => v.IsHelpful).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        review.HelpfulCount = counts.FirstOrDefault(c => c.Key)?.Count ?? 0;
+        review.NotHelpfulCount = counts.FirstOrDefault(c => !c.Key)?.Count ?? 0;
+        await _db.SaveChangesAsync(ct);
+        return new ReviewVoteResultDto(review.Id, review.HelpfulCount, review.NotHelpfulCount, myVote);
+    }
+
     // ---------- Скарга ----------
 
     [Authorize]
@@ -201,21 +273,34 @@ public class ReviewsController : ApiControllerBase
 
     // ---------- helpers ----------
 
-    private async Task<bool> HasPurchasedAsync(Guid userId, Guid productId, CancellationToken ct)
+    private async Task<bool> HasPurchasedAsync(Guid userId, Guid productId, CancellationToken ct) =>
+        (await DeliveredItemsAsync(userId, productId, ct))?.Any() == true;
+
+    /// <summary>Назва варіанта з останньої доставленої покупки ("Срібний", "256 ГБ") - показується у відгуку.</summary>
+    private async Task<string?> PurchasedVariantNameAsync(Guid userId, Guid productId, CancellationToken ct)
+    {
+        var q = await DeliveredItemsAsync(userId, productId, ct);
+        if (q == null) return null;
+        var name = await q.OrderByDescending(i => i.Order.CreatedAt)
+            .Select(i => i.ProductVariant.VariantNameUk).FirstOrDefaultAsync(ct);
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    private async Task<IQueryable<OrderItem>?> DeliveredItemsAsync(Guid userId, Guid productId, CancellationToken ct)
     {
         var user = await _db.Users.AsNoTracking().Where(u => u.Id == userId)
             .Select(u => new { u.Email, u.EmailConfirmed }).FirstOrDefaultAsync(ct);
-        if (user == null) return false;
+        if (user == null) return null;
 
         var email = user.EmailConfirmed ? user.Email : null;
 
         // "Придбав" = замовлення доставлене. Також враховуємо замовлення гостя з підтвердженою поштою.
         // IgnoreQueryFilters - щоб покупка не "зникала" після видалення варіанта товару.
-        return await _db.OrderItems.IgnoreQueryFilters().AnyAsync(i =>
+        return _db.OrderItems.IgnoreQueryFilters().Where(i =>
             !i.IsDeleted && !i.Order.IsDeleted
             && i.ProductVariant.ProductId == productId
             && i.Order.Status == OrderStatus.Delivered
-            && (i.Order.UserId == userId || (email != null && i.Order.CustomerEmail == email)), ct);
+            && (i.Order.UserId == userId || (email != null && i.Order.CustomerEmail == email)));
     }
 
     private static string ShortName(string first, string last) =>
@@ -223,5 +308,6 @@ public class ReviewsController : ApiControllerBase
 
     private static ReviewDto ToDto(Review r, ApplicationUser u, bool mine) =>
         new(r.Id, r.ProductId, ShortName(u.FirstName, u.LastName), u.AvatarUrl, r.Rating, r.Comment, r.Pros, r.Cons,
-            r.IsVerifiedPurchase, r.CreatedAt, r.Images.Select(i => i.Url).ToList(), mine);
+            r.IsVerifiedPurchase, r.CreatedAt, r.Images.Select(i => i.Url).ToList(), mine,
+            r.VariantName, r.HelpfulCount, r.NotHelpfulCount);
 }
