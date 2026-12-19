@@ -19,9 +19,37 @@ public record CartItemDto(
     int Quantity,
     int StockQuantity,
     decimal LineTotal,
-    bool IsAvailable);
+    bool IsAvailable,
+    string BrandName,
+    string? ShortDescriptionUk,
+    string? ShortDescriptionEn);
 
-public record CartDto(string? CartId, List<CartItemDto> Items, int TotalQuantity, decimal SubTotal, decimal DiscountAmount);
+/// <summary>SavedItems - товари, відкладені "на потім" (не входять у суму й не оформлюються).</summary>
+public record CartDto(string? CartId, List<CartItemDto> Items, int TotalQuantity, decimal SubTotal, decimal DiscountAmount, List<CartItemDto> SavedItems);
+
+/// <summary>DeliveryMethod не вказано - рахуємо за першим доступним способом доставки.</summary>
+public record CartSummaryRequest([StringLength(50)] string? PromoCode = null, DeliveryMethod? DeliveryMethod = null, bool GiftWrap = false);
+
+/// <summary>
+/// Блок "Order summary". Total = SubTotal - PromoDiscount + GiftWrapCost + ShippingCost (так само рахує checkout).
+/// YouSave = ProductDiscount (різниця зі старими цінами) + PromoDiscount. GiftWrapPrice - ціна пакування, навіть якщо його не обрано.
+/// FreeDeliveryFrom / AmountToFreeDelivery - для смужки "до безкоштовної доставки".
+/// </summary>
+public record CartSummaryDto(
+    int TotalQuantity,
+    decimal SubTotal,
+    decimal ProductDiscount,
+    string? PromoCode,
+    decimal PromoDiscount,
+    string? PromoError,
+    decimal GiftWrapPrice,
+    decimal GiftWrapCost,
+    DeliveryMethod? DeliveryMethod,
+    decimal ShippingCost,
+    decimal? FreeDeliveryFrom,
+    decimal? AmountToFreeDelivery,
+    decimal Total,
+    decimal YouSave);
 
 // ---------- Orders ----------
 public record CheckoutRequest(
@@ -33,7 +61,9 @@ public record CheckoutRequest(
     PaymentMethod PaymentMethod,
     [StringLength(200)] string? DeliveryCity,
     [StringLength(500)] string? DeliveryAddress,
-    [StringLength(50)] string? PromoCode);
+    [StringLength(50)] string? PromoCode,
+    bool GiftWrap = false,
+    [StringLength(500)] string? Note = null);
 
 public record CheckoutResponse(Guid OrderId, string OrderNumber, decimal TotalAmount, string? PaymentUrl);
 
@@ -77,7 +107,10 @@ public record OrderDto(
     string CustomerEmail,
     Guid? UserId,
     List<OrderItemDto> Items,
-    List<OrderTimelineEntryDto> Timeline);
+    List<OrderTimelineEntryDto> Timeline,
+    bool GiftWrap,
+    decimal GiftWrapCost,
+    string? CustomerNote);
 
 /// <summary>Запис таймлайну замовлення: статус і момент, коли він був встановлений.</summary>
 public record OrderTimelineEntryDto(OrderStatus Status, DateTime ChangedAt, string? Comment);

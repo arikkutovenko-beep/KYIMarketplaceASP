@@ -89,13 +89,14 @@ public static class TokenHasher
 
 public static class PasswordPolicy
 {
-    public const string Message = "Пароль має містити щонайменше 8 символів, літери та цифри.";
+    public const string Message = "Пароль має містити щонайменше 8 символів, літеру, цифру та спецсимвол.";
 
     public static bool IsValid(string? password) =>
         !string.IsNullOrEmpty(password)
         && password.Length >= 8
         && password.Any(char.IsLetter)
-        && password.Any(char.IsDigit);
+        && password.Any(char.IsDigit)
+        && password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c));
 }
 
 public static class BirthDateRules

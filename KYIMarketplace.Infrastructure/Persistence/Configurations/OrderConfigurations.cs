@@ -28,6 +28,16 @@ public class CartItemConfiguration : IEntityTypeConfiguration<CartItem>
     }
 }
 
+public class SavedCartItemConfiguration : IEntityTypeConfiguration<SavedCartItem>
+{
+    public void Configure(EntityTypeBuilder<SavedCartItem> b)
+    {
+        b.HasIndex(i => new { i.UserId, i.ProductVariantId }).IsUnique().HasFilter(NotDeleted);
+        b.HasOne(i => i.User).WithMany().HasForeignKey(i => i.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(i => i.ProductVariant).WithMany().HasForeignKey(i => i.ProductVariantId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
     public void Configure(EntityTypeBuilder<Order> b)
@@ -47,6 +57,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         b.Property(o => o.DiscountAmount).HasPrecision(MoneyPrecision, MoneyScale);
         b.Property(o => o.TotalAmount).HasPrecision(MoneyPrecision, MoneyScale);
         b.Property(o => o.ShippingCost).HasPrecision(MoneyPrecision, MoneyScale);
+        b.Property(o => o.GiftWrapCost).HasPrecision(MoneyPrecision, MoneyScale);
+        b.Property(o => o.CustomerNote).HasMaxLength(500);
 
         b.HasIndex(o => o.OrderNumber).IsUnique();
         // історія замовлень покупця

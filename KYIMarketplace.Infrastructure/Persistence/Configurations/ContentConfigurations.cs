@@ -14,7 +14,13 @@ public class BannerConfiguration : IEntityTypeConfiguration<Banner>
         b.Property(x => x.ImageUrl).HasMaxLength(UrlLength).IsRequired();
         b.Property(x => x.TargetUrl).HasMaxLength(UrlLength);
 
-        b.HasIndex(x => new { x.IsActive, x.SortOrder });
+        b.Property(x => x.SubtitleUk).HasMaxLength(500);
+        b.Property(x => x.SubtitleEn).HasMaxLength(500);
+        b.Property(x => x.ButtonTextUk).HasMaxLength(100);
+        b.Property(x => x.ButtonTextEn).HasMaxLength(100);
+        b.Property(x => x.Placement).HasConversion<int>();
+
+        b.HasIndex(x => new { x.IsActive, x.Placement, x.SortOrder });
     }
 }
 
@@ -62,6 +68,18 @@ public class ContactMessageConfiguration : IEntityTypeConfiguration<ContactMessa
         b.HasIndex(m => m.Email);
 
         b.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public class NewsletterSubscriberConfiguration : IEntityTypeConfiguration<NewsletterSubscriber>
+{
+    public void Configure(EntityTypeBuilder<NewsletterSubscriber> b)
+    {
+        b.Property(s => s.Email).HasMaxLength(256).IsRequired();
+        b.Property(s => s.UnsubscribeToken).HasMaxLength(64).IsRequired();
+
+        b.HasIndex(s => s.Email).IsUnique().HasFilter(NotDeleted);
+        b.HasIndex(s => s.UnsubscribeToken).IsUnique();
     }
 }
 

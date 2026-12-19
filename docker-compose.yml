@@ -59,6 +59,8 @@ services:
       Jwt__Key: ${JWT_KEY:-DEV_ONLY_change_me_to_a_long_random_string_32+}
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-admin@kyimarketplace.local}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-Admin12345}
+      # демо-каталог (товари, бренди, банери) - створюється лише в порожній базі
+      Seed__DemoData: ${SEED_DEMO_DATA:-true}
       Storage__Provider: Local
       Storage__LocalPath: /app/uploads
       Storage__PublicBaseUrl: "${PUBLIC_API_URL:-http://localhost:8080}/uploads"

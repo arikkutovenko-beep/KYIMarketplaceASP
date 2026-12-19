@@ -40,7 +40,7 @@ public class OrdersController : ApiControllerBase
     {
         var uid = CurrentUserId;
         var lines = await _cart.LoadAsync(uid, uid == null ? HeaderAnonId : null, ct);
-        if (lines.Count == 0) return new ValidatePromoResponse(false, 0, 0, "Кошик порожній.");
+        if (lines.Count == 0) return new ValidatePromoResponse(false, 0, 0, MessageTranslator.ForRequest(HttpContext, "Кошик порожній."));
 
         var ids = lines.Keys.ToList();
         var prices = await _db.ProductVariants.AsNoTracking()
@@ -51,7 +51,7 @@ public class OrdersController : ApiControllerBase
         var code = r.Code.Trim().ToUpperInvariant();
         var promo = await _db.PromoCodes.AsNoTracking().FirstOrDefaultAsync(p => p.Code == code, ct);
         var error = PromoCodeRules.Validate(promo, subTotal, DateTime.UtcNow);
-        if (error != null) return new ValidatePromoResponse(false, 0, subTotal, error);
+        if (error != null) return new ValidatePromoResponse(false, 0, subTotal, MessageTranslator.ForRequest(HttpContext, error));
 
         var discount = PromoCodeRules.Discount(promo!, subTotal);
         return new ValidatePromoResponse(true, discount, subTotal - discount, null);
@@ -114,6 +114,8 @@ public class OrdersController : ApiControllerBase
         var shipping = await ShippingCalculator.QuoteAsync(_db, r.DeliveryMethod, subTotal - discount, ct);
         if (shipping == null) return Fail(400, "Цей спосіб доставки тимчасово недоступний.", "DELIVERY_UNAVAILABLE");
 
+        var giftWrapCost = r.GiftWrap ? CartPricing.GiftWrapPrice(_cfg) : 0m;
+
         // Атомарне резервування складу (захист від продажу одного залишку двічі)
         var reserved = new List<(Guid VariantId, int Qty)>();
         foreach (var (variantId, qty) in lines)
@@ -147,7 +149,10 @@ public class OrdersController : ApiControllerBase
             SubTotal = subTotal,
             DiscountAmount = discount,
             ShippingCost = shipping.Cost,
-            TotalAmount = subTotal - discount + shipping.Cost,
+            GiftWrap = r.GiftWrap,
+            GiftWrapCost = giftWrapCost,
+            CustomerNote = string.IsNullOrWhiteSpace(r.Note) ? null : r.Note.Trim(),
+            TotalAmount = subTotal - discount + shipping.Cost + giftWrapCost,
             PromoCodeId = promo?.Id
         };
         OrderTimeline.Record(_db, order, OrderStatus.New, uid);

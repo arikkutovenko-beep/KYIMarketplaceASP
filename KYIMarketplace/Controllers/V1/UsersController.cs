@@ -247,6 +247,68 @@ public class UsersController : ApiControllerBase
         foreach (var d in defaults) d.IsDefault = false;
     }
 
+    // ---------- Нещодавно переглянуті ----------
+
+    private const int MaxRecentlyViewed = 50;
+
+    [HttpGet("recently-viewed")]
+    public async Task<ActionResult<List<ProductListItemDto>>> GetRecentlyViewed([FromQuery] int take = 10, CancellationToken ct = default)
+    {
+        take = Math.Clamp(take, 1, MaxRecentlyViewed);
+        var uid = CurrentUserId;
+        var ids = await _db.ProductViews.AsNoTracking()
+            .Where(v => v.UserId == uid && v.Product.IsActive && v.Product.Seller.Status == SellerStatus.Approved)
+            .OrderByDescending(v => v.ViewedAt).Take(take).Select(v => v.ProductId).ToListAsync(ct);
+        return await ProductProjections.ByIdsAsync(_db, ids, ct);
+    }
+
+    /// <summary>Фронтенд викликає, коли відкрито сторінку товару, і один раз після входу - з історією гостя.</summary>
+    [HttpPost("recently-viewed")]
+    public async Task<IActionResult> AddRecentlyViewed([FromBody] RecentlyViewedRequest r, CancellationToken ct)
+    {
+        var uid = CurrentUserId!.Value;
+        var requested = r.ProductIds.Distinct().ToList();
+        var valid = (await _db.Products.Where(p => requested.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+
+        var views = await _db.ProductViews.Where(v => v.UserId == uid).ToListAsync(ct);
+        var now = DateTime.UtcNow;
+        var offset = 0;
+        foreach (var productId in requested.Where(valid.Contains))
+        {
+            var view = views.FirstOrDefault(v => v.ProductId == productId);
+            if (view == null)
+            {
+                view = new ProductView { UserId = uid, ProductId = productId };
+                views.Add(view);
+                _db.ProductViews.Add(view);
+            }
+
+            // перший у списку - найновіший
+            view.ViewedAt = now.AddMilliseconds(-offset++);
+        }
+
+        foreach (var old in views.OrderByDescending(v => v.ViewedAt).Skip(MaxRecentlyViewed)) _db.ProductViews.Remove(old);
+
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // два одночасні запити на той самий товар: перегляд уже записано іншим запитом
+        }
+
+        return NoContent();
+    }
+
+    [HttpDelete("recently-viewed")]
+    public async Task<IActionResult> ClearRecentlyViewed(CancellationToken ct)
+    {
+        var uid = CurrentUserId;
+        await _db.ProductViews.Where(v => v.UserId == uid).ExecuteDeleteAsync(ct);
+        return NoContent();
+    }
+
     // ---------- Список бажань ----------
 
     [HttpGet("wishlist")]

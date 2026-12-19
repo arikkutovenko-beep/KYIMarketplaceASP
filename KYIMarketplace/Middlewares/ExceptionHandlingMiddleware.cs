@@ -72,6 +72,7 @@ public class ExceptionHandlingMiddleware
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/problem+json";
 
+        detail = MessageTranslator.ForRequest(context, detail);
         var problem = new Microsoft.AspNetCore.Mvc.ProblemDetails
         {
             Status = status,

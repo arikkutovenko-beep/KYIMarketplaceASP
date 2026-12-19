@@ -31,6 +31,8 @@ public record LoginRequest([Required] string Login, [Required] string Password);
 public record GoogleLoginRequest([Required] string IdToken, bool AcceptTerms = false, bool MarketingOptIn = false);
 public record RefreshRequest([Required] string RefreshToken);
 public record EmailRequest([Required, EmailAddress] string Email);
+/// <summary>Email - електронна пошта або номер телефону акаунта.</summary>
+public record ForgotPasswordRequest([Required, StringLength(256)] string Email);
 public record TokenRequest([Required] string Token);
 public record ResetPasswordRequest([Required] string Token, [Required, StringLength(100, MinimumLength = 8)] string NewPassword);
 

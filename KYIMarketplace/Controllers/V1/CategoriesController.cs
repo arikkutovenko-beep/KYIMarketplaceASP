@@ -3,7 +3,7 @@ namespace KYIMarketplace.Controllers.V1;
 [Route("api/v1/categories")]
 public class CategoriesController : ApiControllerBase
 {
-    private const string TreeKey = "categories:tree";
+    public const string TreeKey = "categories:tree:v2";
 
     private readonly IApplicationDbContext _db;
     private readonly ICacheService _cache;
@@ -27,6 +27,20 @@ public class CategoriesController : ApiControllerBase
         return tree;
     }
 
+    /// <summary>Блок "Популярні категорії" на головній. Якщо адмін нічого не позначив - показуємо кореневі категорії.</summary>
+    [HttpGet("popular")]
+    public async Task<ActionResult<List<CategoryDto>>> Popular([FromQuery] int take = 6, CancellationToken ct = default)
+    {
+        take = Math.Clamp(take, 1, 20);
+        var all = await CategoryTreeHelper.GetAllAsync(_db, _cache, ct);
+        var popular = all.Where(c => c.IsPopular).ToList();
+        if (popular.Count == 0) popular = all.Where(c => c.ParentId == null).ToList();
+
+        return popular.OrderBy(c => c.DisplayOrder).ThenBy(c => c.NameUk).Take(take)
+            .Select(c => new CategoryDto(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, new List<CategoryDto>(), c.ImageUrl, c.IsPopular))
+            .ToList();
+    }
+
     /// <summary>Категорія за id або slug: хлібні крихти, підкатегорії, характеристики для фільтрів.</summary>
     [HttpGet("{idOrSlug}")]
     public async Task<ActionResult<CategoryDetailsDto>> Get(string idOrSlug, CancellationToken ct)
@@ -41,15 +55,15 @@ public class CategoriesController : ApiControllerBase
         var attributes = await _db.AttributeDefinitions.AsNoTracking()
             .Where(a => chainIds.Contains(a.CategoryId))
             .OrderBy(a => a.NameUk)
-            .Select(a => new AttributeDefinitionDto(a.Id, a.NameUk, a.NameEn, a.UnitUk, a.UnitEn, a.IsFilterable))
+            .Select(a => new AttributeDefinitionDto(a.Id, a.NameUk, a.NameEn, a.UnitUk, a.UnitEn, a.IsFilterable, a.IsColor))
             .ToListAsync(ct);
 
         var directChildren = all.Where(c => c.ParentId == node.Id)
             .OrderBy(c => c.DisplayOrder).ThenBy(c => c.NameUk)
-            .Select(c => new CategoryDto(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, new List<CategoryDto>()))
+            .Select(c => new CategoryDto(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, new List<CategoryDto>(), c.ImageUrl, c.IsPopular))
             .ToList();
 
         return new CategoryDetailsDto(node.Id, node.NameUk, node.NameEn, node.Slug, node.IconUrl, node.ParentId,
-            CategoryTreeHelper.Breadcrumbs(all, node.Id), directChildren, attributes);
+            CategoryTreeHelper.Breadcrumbs(all, node.Id), directChildren, attributes, node.ImageUrl);
     }
 }

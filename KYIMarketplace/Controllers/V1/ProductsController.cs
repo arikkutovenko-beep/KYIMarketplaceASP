@@ -3,6 +3,7 @@ namespace KYIMarketplace.Controllers.V1;
 [Route("api/v1/products")]
 public class ProductsController : ApiControllerBase
 {
+    private const int MaxCompare = 4;
     private static readonly TimeSpan ListTtl = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan HomeTtl = TimeSpan.FromMinutes(10);
 
@@ -27,6 +28,8 @@ public class ProductsController : ApiControllerBase
         if (cached != null) return new PaginatedList<ProductListItemDto>(cached.Items, cached.Total, page, size);
 
         var q = await ApplyScopeAsync(_db.Products.AsNoTracking(), f, ct);
+        q = await ApplyCategoryFacetAsync(q, f, ct);
+        if (f.FreeDelivery == true) q = await ApplyFreeDeliveryAsync(q, ct);
         q = ApplyFacets(q, f);
         q = ApplySort(q, f);
 
@@ -74,7 +77,7 @@ public class ProductsController : ApiControllerBase
     [HttpGet("filters")]
     public async Task<ActionResult<ProductFiltersDto>> Filters([FromQuery] ProductListQuery f, CancellationToken ct)
     {
-        var key = await ProductCache.KeyAsync(_cache, "filters", TokenHasher.Sha256($"{f.Q?.Trim().ToLowerInvariant()}|{f.CategoryId}|{f.CategorySlug}")[..32], ct);
+        var key = await ProductCache.KeyAsync(_cache, "filters", TokenHasher.Sha256($"{f.Q?.Trim().ToLowerInvariant()}|{f.CategoryId}|{f.CategorySlug}|{string.Join(",", (f.CategoryIds ?? new()).Order())}")[..32], ct);
         var cached = await _cache.GetAsync<ProductFiltersDto>(key, ct);
         if (cached != null) return cached;
 
@@ -88,16 +91,22 @@ public class ProductsController : ApiControllerBase
                 .Select(g => new { g.Key.SellerId, g.Key.Name, Count = g.Count() }).ToListAsync(ct))
             .OrderBy(x => x.Name).Select(x => new FacetDto(x.SellerId, x.Name, x.Count)).ToList();
 
-        var prices = baseQ.SelectMany(p => p.Variants);
-        var min = await prices.MinAsync(v => (decimal?)v.Price, ct);
-        var max = await prices.MaxAsync(v => (decimal?)v.Price, ct);
+        var prices = await baseQ.SelectMany(p => p.Variants).Select(v => v.Price).ToListAsync(ct);
+        decimal? min = prices.Count == 0 ? null : prices.Min();
+        decimal? max = prices.Count == 0 ? null : prices.Max();
 
         var attributes = new List<AttributeFacetDto>();
-        var categoryId = await ResolveCategoryIdAsync(f, ct);
-        if (categoryId != null)
+        var all = await CategoryTreeHelper.GetAllAsync(_db, _cache, ct);
+
+        // Характеристики беремо від вибраних категорій; у пошуку без категорії - від категорій знайдених товарів
+        var attributeScope = new List<Guid>();
+        if (f.CategoryIds is { Count: > 0 }) attributeScope.AddRange(f.CategoryIds);
+        else if (await ResolveCategoryIdAsync(f, ct) is { } categoryId) attributeScope.Add(categoryId);
+        else if (!string.IsNullOrWhiteSpace(f.Q)) attributeScope.AddRange(await baseQ.Select(p => p.CategoryId).Distinct().ToListAsync(ct));
+
+        if (attributeScope.Count > 0)
         {
-            var all = await CategoryTreeHelper.GetAllAsync(_db, _cache, ct);
-            var chainIds = CategoryTreeHelper.Chain(all, categoryId.Value).Select(c => c.Id).ToList();
+            var chainIds = attributeScope.SelectMany(id => CategoryTreeHelper.Chain(all, id)).Select(c => c.Id).Distinct().ToList();
 
             var defs = await _db.AttributeDefinitions.AsNoTracking()
                 .Where(d => chainIds.Contains(d.CategoryId) && d.IsFilterable).ToListAsync(ct);
@@ -116,9 +125,9 @@ public class ProductsController : ApiControllerBase
                 {
                     var vals = values.Where(v => v.AttributeDefinitionId == def.Id)
                         .OrderBy(v => v.ValueUk)
-                        .Select(v => new AttributeValueFacetDto(v.ValueUk, v.ValueEn, v.Count)).ToList();
+                        .Select(v => new AttributeValueFacetDto(v.ValueUk, v.ValueEn, v.Count, def.IsColor ? ColorPalette.HexOf(v.ValueEn) : null)).ToList();
                     if (vals.Count > 0)
-                        attributes.Add(new AttributeFacetDto(def.Id, def.NameUk, def.NameEn, def.UnitUk, def.UnitEn, vals));
+                        attributes.Add(new AttributeFacetDto(def.Id, def.NameUk, def.NameEn, def.UnitUk, def.UnitEn, vals, def.IsColor));
                 }
             }
         }
@@ -135,7 +144,7 @@ public class ProductsController : ApiControllerBase
 
         var total = await baseQ.CountAsync(ct);
 
-        var result = new ProductFiltersDto(min, max, brands, sellers, attributes, categories, ratings, total);
+        var result = new ProductFiltersDto(min, max, brands, sellers, attributes, categories, ratings, total, PriceHistogram.Build(prices));
         await _cache.SetAsync(key, result, TimeSpan.FromMinutes(5), ct);
         return result;
     }
@@ -170,6 +179,95 @@ public class ProductsController : ApiControllerBase
         return list;
     }
 
+    /// <summary>
+    /// "Рекомендації для вас". Авторизованому - за його переглядами, списком бажань і покупками;
+    /// гостю - за ids переглянутих товарів (фронтенд зберігає їх у браузері); без історії - хіти продажів.
+    /// </summary>
+    [HttpGet("recommended")]
+    public async Task<ActionResult<List<ProductListItemDto>>> Recommended([FromQuery] List<Guid>? ids, [FromQuery] int take = 10, CancellationToken ct = default)
+    {
+        take = Math.Clamp(take, 1, 30);
+        var interested = (ids ?? new List<Guid>()).Take(20).ToList();
+        var purchased = new List<Guid>();
+        if (CurrentUserId is { } uid)
+        {
+            var signals = await Recommendations.SignalsAsync(_db, uid, ct);
+            interested = signals.Interested.Concat(interested).Distinct().ToList();
+            purchased = signals.Purchased;
+        }
+
+        var source = interested.Concat(purchased).Distinct().ToList();
+        var categoryIds = source.Count == 0
+            ? new List<Guid>()
+            : await _db.Products.AsNoTracking().Where(p => source.Contains(p.Id)).Select(p => p.CategoryId).Distinct().ToListAsync(ct);
+
+        return await Recommendations.BuildAsync(_db, categoryIds, source, take, ct);
+    }
+
+    /// <summary>Картки за списком id (порядок зберігається): "Нещодавно переглянуті" та обране гостя.</summary>
+    [HttpGet("batch")]
+    public async Task<ActionResult<List<ProductListItemDto>>> Batch([FromQuery] List<Guid>? ids, CancellationToken ct) =>
+        await ProductProjections.ByIdsAsync(_db, (ids ?? new List<Guid>()).Distinct().Take(50).ToList(), ct);
+
+    // ---------- Пошук: пов'язані запити та порівняння ----------
+
+    /// <summary>Підказки "Related" під заголовком пошуку: категорії та бренди знайдених товарів.</summary>
+    [HttpGet("related-searches")]
+    public async Task<ActionResult<List<RelatedSearchDto>>> RelatedSearches([FromQuery] string? q, [FromQuery] int take = 5, CancellationToken ct = default)
+    {
+        take = Math.Clamp(take, 1, 10);
+        var text = (q ?? string.Empty).Trim();
+
+        var key = await ProductCache.KeyAsync(_cache, "related", $"{TokenHasher.Sha256(text.ToLowerInvariant())[..32]}:{take}", ct);
+        var cached = await _cache.GetAsync<List<RelatedSearchDto>>(key, ct);
+        if (cached != null) return cached;
+
+        var found = await ApplyScopeAsync(_db.Products.AsNoTracking(), new ProductListQuery { Q = text }, ct);
+        var categories = await found.GroupBy(p => new { p.Category.NameUk, p.Category.NameEn })
+            .Select(g => new { g.Key.NameUk, g.Key.NameEn, Count = g.Count() })
+            .OrderByDescending(x => x.Count).ThenBy(x => x.NameUk).Take(take).ToListAsync(ct);
+        var brands = await found.GroupBy(p => p.Brand.Name)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Name).Take(take).ToListAsync(ct);
+
+        var result = categories.Select(c => new RelatedSearchDto(c.NameUk, c.NameEn))
+            .Concat(brands.Select(b => new RelatedSearchDto(b.Name, b.Name)))
+            .Where(r => !r.TextUk.Equals(text, StringComparison.OrdinalIgnoreCase) && !r.TextEn.Equals(text, StringComparison.OrdinalIgnoreCase))
+            .Take(take).ToList();
+
+        await _cache.SetAsync(key, result, TimeSpan.FromMinutes(5), ct);
+        return result;
+    }
+
+    /// <summary>Порівняння 2-4 товарів: картки + таблиця характеристик (IsDifferent - рядок, де значення відрізняються).</summary>
+    [HttpGet("compare")]
+    public async Task<ActionResult<CompareResponse>> Compare([FromQuery] List<Guid>? ids, CancellationToken ct)
+    {
+        var requested = (ids ?? new List<Guid>()).Distinct().ToList();
+        if (requested.Count is < 2 or > MaxCompare) return Fail(400, "Для порівняння виберіть від 2 до 4 товарів.", "COMPARE_COUNT");
+
+        var products = await ProductProjections.ByIdsAsync(_db, requested, ct);
+        var found = products.Select(p => p.Id).ToList();
+        var values = await _db.ProductAttributeValues.AsNoTracking()
+            .Where(a => found.Contains(a.ProductId))
+            .Select(a => new
+            {
+                a.ProductId, a.ValueUk, a.ValueEn,
+                a.AttributeDefinition.NameUk, a.AttributeDefinition.NameEn, a.AttributeDefinition.UnitUk, a.AttributeDefinition.UnitEn
+            })
+            .ToListAsync(ct);
+
+        // групуємо за назвою: однакова характеристика в різних категоріях має бути одним рядком
+        var rows = values.GroupBy(v => v.NameUk).OrderBy(g => g.Key).Select(g =>
+        {
+            var first = g.First();
+            var cells = found.Select(id => g.Where(v => v.ProductId == id).Select(v => new CompareValueDto(v.ValueUk, v.ValueEn)).FirstOrDefault()).ToList();
+            return new CompareRowDto(first.NameUk, first.NameEn, first.UnitUk, first.UnitEn, cells.Distinct().Count() > 1, cells);
+        }).ToList();
+
+        return new CompareResponse(products, rows);
+    }
+
     // ---------- Картка товару ----------
 
     [HttpGet("{idOrSlug}")]
@@ -192,7 +290,7 @@ public class ProductsController : ApiControllerBase
         return new ProductDetailsDto(
             product.Id, product.Slug, product.NameUk, product.NameEn, product.DescriptionUk, product.DescriptionEn,
             product.AverageRating, product.ReviewsCount, product.SalesCount,
-            new BrandDto(product.Brand.Id, product.Brand.Name, product.Brand.Slug, product.Brand.LogoUrl),
+            new BrandDto(product.Brand.Id, product.Brand.Name, product.Brand.Slug, product.Brand.LogoUrl, product.Brand.IsFeatured),
             SellerMapper.ToInfo(product.Seller),
             CategoryTreeHelper.Breadcrumbs(all, product.CategoryId),
             product.Variants.OrderByDescending(v => v.IsDefault).ThenBy(v => v.Price)
@@ -204,7 +302,7 @@ public class ProductsController : ApiControllerBase
                 .Select(a => new ProductAttributeDto(a.AttributeDefinitionId, a.AttributeDefinition.NameUk, a.AttributeDefinition.NameEn,
                     a.AttributeDefinition.UnitUk, a.AttributeDefinition.UnitEn, a.ValueUk, a.ValueEn))
                 .ToList(),
-            questionsCount);
+            questionsCount, product.ShortDescriptionUk, product.ShortDescriptionEn);
     }
 
     [HttpGet("{id:guid}/related")]
@@ -261,6 +359,28 @@ public class ProductsController : ApiControllerBase
         }
 
         return q;
+    }
+
+    /// <summary>Галочки категорій (кілька одразу, разом з підкатегоріями).</summary>
+    private async Task<IQueryable<Product>> ApplyCategoryFacetAsync(IQueryable<Product> q, ProductListQuery f, CancellationToken ct)
+    {
+        if (f.CategoryIds is not { Count: > 0 }) return q;
+        var all = await CategoryTreeHelper.GetAllAsync(_db, _cache, ct);
+        var ids = f.CategoryIds.SelectMany(id => CategoryTreeHelper.DescendantIds(all, id)).Distinct().ToList();
+        return q.Where(p => ids.Contains(p.CategoryId));
+    }
+
+    /// <summary>Товари, які самі досягають найнижчого порогу безкоштовної доставки (самовивіз не враховується).</summary>
+    private async Task<IQueryable<Product>> ApplyFreeDeliveryAsync(IQueryable<Product> q, CancellationToken ct)
+    {
+        var thresholds = await _db.DeliveryTariffs.AsNoTracking()
+            .Where(t => t.IsActive && t.DeliveryMethod != DeliveryMethod.SelfPickup && (t.Price == 0 || t.FreeFrom != null))
+            .Select(t => t.Price == 0 ? 0m : t.FreeFrom!.Value)
+            .ToListAsync(ct);
+        if (thresholds.Count == 0) return q.Where(p => false);
+
+        var from = thresholds.Min();
+        return q.Where(p => p.Variants.Any(v => v.StockQuantity > 0 && v.Price >= from));
     }
 
     /// <summary>Фільтри: бренд, продавець, ціна, наявність, акція, характеристики.</summary>
@@ -325,8 +445,8 @@ public class ProductsController : ApiControllerBase
 
     private static IQueryable<Product> ApplySort(IQueryable<Product> q, ProductListQuery f) => f.Sort switch
     {
-        "price_asc" => q.OrderBy(p => p.Variants.Min(v => (decimal?)v.Price)).ThenBy(p => p.Id),
-        "price_desc" => q.OrderByDescending(p => p.Variants.Min(v => (decimal?)v.Price)).ThenBy(p => p.Id),
+        "price_asc" => q.OrderBy(p => p.Variants.OrderByDescending(v => v.StockQuantity > 0).ThenBy(v => v.Price).ThenBy(v => v.Id).Select(v => (decimal?)v.Price).FirstOrDefault()).ThenBy(p => p.Id),
+        "price_desc" => q.OrderByDescending(p => p.Variants.OrderByDescending(v => v.StockQuantity > 0).ThenBy(v => v.Price).ThenBy(v => v.Id).Select(v => (decimal?)v.Price).FirstOrDefault()).ThenBy(p => p.Id),
         "newest" => q.OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id),
         "rating" => q.OrderByDescending(p => p.AverageRating).ThenByDescending(p => p.ReviewsCount).ThenBy(p => p.Id),
         _ => q.OrderByDescending(p => p.SalesCount).ThenBy(p => p.Id)
@@ -335,6 +455,7 @@ public class ProductsController : ApiControllerBase
     private static string CacheKeyOf(ProductListQuery f) => string.Join("|",
         f.Q?.Trim().ToLowerInvariant(), f.CategoryId, f.CategorySlug,
         string.Join(",", (f.BrandIds ?? new()).Order()), string.Join(",", (f.SellerIds ?? new()).Order()),
-        f.MinPrice, f.MaxPrice, f.InStock, f.OnSale, f.MinRating,
+        f.MinPrice, f.MaxPrice, f.InStock, f.OnSale, f.MinRating, f.FreeDelivery,
+        string.Join(",", (f.CategoryIds ?? new()).Order()),
         string.Join(",", (f.Attr ?? new()).Order()), f.Sort);
 }

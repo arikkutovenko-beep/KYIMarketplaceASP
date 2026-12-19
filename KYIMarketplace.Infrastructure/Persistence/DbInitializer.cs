@@ -47,6 +47,7 @@ public class DbInitializer
         await SeedCurrenciesAsync();
         await SeedDeliveryTariffsAsync();
         await SeedInfoPagesAsync();
+        await SeedCompanyPagesAsync();
         await SeedFaqAsync();
     }
 
@@ -109,6 +110,30 @@ public class DbInitializer
                 ContentEn = "## Privacy policy\n\nWe process personal data only to fulfil orders and do not share it with third parties unless necessary."
             });
 
+        await _db.SaveChangesAsync();
+    }
+
+    /// <summary>Сторінки з футера (Company): додаються і в наявну базу, але видалені адміністратором не повертаються.</summary>
+    private async Task SeedCompanyPagesAsync()
+    {
+        var pages = new[]
+        {
+            new InfoPage
+            {
+                Slug = "careers", SortOrder = 7, TitleUk = "Кар'єра", TitleEn = "Careers",
+                ContentUk = "## Робота в KYI\n\nНаразі відкритих вакансій немає. Надсилайте резюме через форму на сторінці контактів - ми зв'яжемося, коли з'явиться відповідна позиція.",
+                ContentEn = "## Work at KYI\n\nThere are no open positions right now. Send us your CV via the form on the contacts page and we will get in touch when a suitable role opens."
+            },
+            new InfoPage
+            {
+                Slug = "press", SortOrder = 8, TitleUk = "Для преси", TitleEn = "Press",
+                ContentUk = "## Для медіа\n\nІз запитів щодо коментарів і матеріалів пишіть через форму на сторінці контактів.",
+                ContentEn = "## For media\n\nFor comments and press materials, please write to us using the form on the contacts page."
+            }
+        };
+
+        var existing = await _db.InfoPages.IgnoreQueryFilters().Select(p => p.Slug).ToListAsync();
+        _db.InfoPages.AddRange(pages.Where(p => !existing.Contains(p.Slug)));
         await _db.SaveChangesAsync();
     }
 

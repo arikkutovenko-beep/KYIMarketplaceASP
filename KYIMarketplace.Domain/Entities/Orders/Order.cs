@@ -37,6 +37,13 @@ public class Order : BaseEntity
     /// <summary>Вартість доставки (за тарифом способу доставки; 0, якщо сума досягла порогу безкоштовної доставки).</summary>
     public decimal ShippingCost { get; set; }
 
+    /// <summary>Подарункове пакування та його вартість на момент замовлення (включена в TotalAmount).</summary>
+    public bool GiftWrap { get; set; }
+    public decimal GiftWrapCost { get; set; }
+
+    /// <summary>Коментар покупця до замовлення.</summary>
+    public string? CustomerNote { get; set; }
+
     /// <summary>Історія статусів - таймлайн замовлення (оформлено / підтверджено / відправлено / доставлено).</summary>
     public ICollection<OrderStatusHistory> StatusHistory { get; set; } = new List<OrderStatusHistory>();
 }

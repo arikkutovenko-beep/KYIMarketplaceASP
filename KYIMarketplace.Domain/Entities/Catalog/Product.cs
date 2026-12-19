@@ -8,6 +8,9 @@ public class Product : BaseEntity
     public string NameUk { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
+    /// <summary>Короткий підпис на картці, наприклад "ANC / 40 год роботи".</summary>
+    public string? ShortDescriptionUk { get; set; }
+    public string? ShortDescriptionEn { get; set; }
     public string DescriptionUk { get; set; } = string.Empty;
     public string DescriptionEn { get; set; } = string.Empty;
 

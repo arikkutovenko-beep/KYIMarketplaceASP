@@ -19,3 +19,17 @@
                                                dotnet ef migrations add <Name> -p KYIMarketplace.Infrastructure -s KYIMarketplace
   Міграції застосовуються автоматично під час старту API (DbInitializer).
   Налаштування для Docker - у .env (приклад: .env.example).
+
+## Оновлення під нову Figma (19.12.2026)
+
+Нові або змінені адреси (усі під /api/v1):
+- Головна: `GET /banners?placement=Hero|Promo|Collection|Wide|Search`, `GET /categories/popular`, `GET /brands?featured=true`,
+  `GET /products/recommended?ids=...`, `GET /products/batch?ids=...` (переглянуті товари гостя),
+  `GET|POST|DELETE /users/me/recently-viewed`, `POST /newsletter/subscribe`, `POST /newsletter/unsubscribe`.
+- Пошук: у `GET /products` додано `categoryIds` (кілька), `freeDelivery`; у картці - `defaultVariantId`, `badges`, `stockQuantity`, короткий опис.
+  `GET /products/filters` повертає `priceHistogram` і кольори (`isColor`, `colorHex`). Також `GET /products/related-searches`, `GET /products/compare?ids=...`.
+- Кошик: `POST /cart/items/{variantId}/save-for-later`, `POST /cart/saved/{variantId}/move-to-cart`, `DELETE /cart/saved/{variantId}`,
+  `POST /cart/summary`, `GET /cart/recommendations`; у checkout - `giftWrap`, `note`. Ціна пакування: `Cart:GiftWrapPrice`.
+- Пароль: 8+ символів, літера, цифра і спецсимвол. `POST /auth/forgot-password` приймає email або телефон.
+- Мова повідомлень: заголовок `Accept-Language` (uk / en) або `?lang=en`.
+- Демо-каталог: `Seed:DemoData` (у Docker - `SEED_DEMO_DATA`), створюється лише в порожній базі. Промокод `KYI10`.

@@ -145,18 +145,7 @@ public class AuthController : ApiControllerBase
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login([FromBody] LoginRequest r, CancellationToken ct)
     {
-        var login = r.Login.Trim();
-        ApplicationUser? user;
-        if (login.Contains('@'))
-        {
-            var email = login.ToLowerInvariant();
-            user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
-        }
-        else
-        {
-            var phone = PhoneHelper.Normalize(login);
-            user = phone == null ? null : await _db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone, ct);
-        }
+        var user = await FindByLoginAsync(r.Login, ct);
 
         if (user?.PasswordHash == null) return Fail(401, "Невірний логін або пароль.", "INVALID_CREDENTIALS");
 
@@ -246,11 +235,11 @@ public class AuthController : ApiControllerBase
 
     // ---------- Пароль ----------
 
+    /// <summary>У полі email можна передати й номер телефону - лист прийде на пошту, вказану в акаунті.</summary>
     [HttpPost("forgot-password")]
-    public async Task<IActionResult> ForgotPassword([FromBody] EmailRequest r, CancellationToken ct)
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest r, CancellationToken ct)
     {
-        var email = r.Email.Trim().ToLowerInvariant();
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        var user = await FindByLoginAsync(r.Email, ct);
 
         if (user is { IsBlocked: false })
         {
@@ -284,6 +273,20 @@ public class AuthController : ApiControllerBase
     }
 
     // ---------- helpers ----------
+
+    /// <summary>Користувач за email або номером телефону.</summary>
+    private async Task<ApplicationUser?> FindByLoginAsync(string raw, CancellationToken ct)
+    {
+        var login = raw.Trim();
+        if (login.Contains('@'))
+        {
+            var email = login.ToLowerInvariant();
+            return await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        }
+
+        var phone = PhoneHelper.Normalize(login);
+        return phone == null ? null : await _db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone, ct);
+    }
 
     private static string Stamp(ApplicationUser user) => TokenHasher.Sha256(user.PasswordHash ?? string.Empty)[..16];
 

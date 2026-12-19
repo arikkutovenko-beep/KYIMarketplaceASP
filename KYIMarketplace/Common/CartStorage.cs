@@ -79,6 +79,48 @@ public sealed class CartStorage
         else await _cache.SetAsync(Key(anonId), lines, GuestTtl, ct);
     }
 
+    // ---------- Відкладене "на потім" ----------
+
+    private static string SavedKey(string anonId) => $"cart:saved:{anonId}";
+
+    public async Task<Dictionary<Guid, int>> LoadSavedAsync(Guid? userId, string? anonId, CancellationToken ct)
+    {
+        if (userId != null)
+        {
+            var uid = userId.Value;
+            return await _db.SavedCartItems.AsNoTracking().Where(i => i.UserId == uid)
+                .ToDictionaryAsync(i => i.ProductVariantId, i => i.Quantity, ct);
+        }
+
+        if (anonId == null) return new Dictionary<Guid, int>();
+        return await _cache.GetAsync<Dictionary<Guid, int>>(SavedKey(anonId), ct) ?? new Dictionary<Guid, int>();
+    }
+
+    public async Task SaveSavedAsync(Guid? userId, string? anonId, Dictionary<Guid, int> lines, CancellationToken ct)
+    {
+        if (userId != null)
+        {
+            var uid = userId.Value;
+            var existing = await _db.SavedCartItems.Where(i => i.UserId == uid).ToListAsync(ct);
+            foreach (var item in existing)
+            {
+                if (lines.TryGetValue(item.ProductVariantId, out var qty)) item.Quantity = qty;
+                else _db.SavedCartItems.Remove(item);
+            }
+
+            var known = existing.Select(i => i.ProductVariantId).ToHashSet();
+            foreach (var line in lines.Where(l => !known.Contains(l.Key)))
+                _db.SavedCartItems.Add(new SavedCartItem { UserId = uid, ProductVariantId = line.Key, Quantity = line.Value });
+
+            await _db.SaveChangesAsync(ct);
+            return;
+        }
+
+        if (anonId == null) return;
+        if (lines.Count == 0) await _cache.RemoveAsync(SavedKey(anonId), ct);
+        else await _cache.SetAsync(SavedKey(anonId), lines, GuestTtl, ct);
+    }
+
     public Task ClearAsync(Guid? userId, string? anonId, CancellationToken ct) =>
         SaveAsync(userId, anonId, new Dictionary<Guid, int>(), ct);
 }

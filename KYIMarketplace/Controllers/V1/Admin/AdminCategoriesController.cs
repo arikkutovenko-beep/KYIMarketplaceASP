@@ -18,19 +18,19 @@ public class AdminCategoriesController : ApiControllerBase
     private async Task InvalidateAsync(CancellationToken ct)
     {
         await CategoryTreeHelper.InvalidateAsync(_cache, ct);
-        await _cache.RemoveAsync("categories:tree", ct);
+        await _cache.RemoveAsync(CategoriesController.TreeKey, ct);
         await ProductCache.BumpAsync(_cache, ct);
     }
 
     private static AdminCategoryDto ToDto(Category c) =>
-        new(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, c.ParentCategoryId);
+        new(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, c.ParentCategoryId, c.ImageUrl, c.IsPopular);
 
     /// <summary>Плоский список усіх категорій (для таблиці/дерева в адмінці).</summary>
     [HttpGet]
     public async Task<ActionResult<List<AdminCategoryDto>>> GetAll(CancellationToken ct) =>
         await _db.Categories.AsNoTracking()
             .OrderBy(c => c.DisplayOrder).ThenBy(c => c.NameUk)
-            .Select(c => new AdminCategoryDto(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, c.ParentCategoryId))
+            .Select(c => new AdminCategoryDto(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, c.ParentCategoryId, c.ImageUrl, c.IsPopular))
             .ToListAsync(ct);
 
     [HttpPost]
@@ -52,7 +52,8 @@ public class AdminCategoriesController : ApiControllerBase
             NameEn = string.IsNullOrWhiteSpace(r.NameEn) ? r.NameUk.Trim() : r.NameEn.Trim(),
             Slug = slug,
             ParentCategoryId = parentId,
-            DisplayOrder = order
+            DisplayOrder = order,
+            IsPopular = r.IsPopular ?? false
         };
         _db.Categories.Add(category);
         await _db.SaveChangesAsync(ct);
@@ -84,6 +85,7 @@ public class AdminCategoriesController : ApiControllerBase
         category.NameUk = r.NameUk.Trim();
         category.NameEn = string.IsNullOrWhiteSpace(r.NameEn) ? category.NameUk : r.NameEn.Trim();
         if (r.DisplayOrder != null) category.DisplayOrder = r.DisplayOrder.Value;
+        if (r.IsPopular != null) category.IsPopular = r.IsPopular.Value;
 
         await _db.SaveChangesAsync(ct);
         await InvalidateAsync(ct);
@@ -122,6 +124,24 @@ public class AdminCategoriesController : ApiControllerBase
         return ToDto(category);
     }
 
+    /// <summary>Велике фото для блоку "Популярні категорії".</summary>
+    [HttpPost("{id:guid}/image")]
+    public async Task<ActionResult<AdminCategoryDto>> UploadImage(Guid id, IFormFile file, CancellationToken ct)
+    {
+        var error = ImageUploadHelper.Validate(file);
+        if (error != null) return Fail(400, error);
+
+        var category = await _db.Categories.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (category == null) return Fail(404, "Категорію не знайдено.");
+
+        var old = category.ImageUrl;
+        category.ImageUrl = await ImageUploadHelper.UploadAsync(_storage, file, "categories", ct);
+        await _db.SaveChangesAsync(ct);
+        await ImageUploadHelper.TryDeleteAsync(_storage, old, ct);
+        await InvalidateAsync(ct);
+        return ToDto(category);
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
@@ -144,7 +164,7 @@ public class AdminCategoriesController : ApiControllerBase
     [HttpGet("{id:guid}/attributes")]
     public async Task<ActionResult<List<AttributeDefinitionDto>>> GetAttributes(Guid id, CancellationToken ct) =>
         await _db.AttributeDefinitions.AsNoTracking().Where(a => a.CategoryId == id).OrderBy(a => a.NameUk)
-            .Select(a => new AttributeDefinitionDto(a.Id, a.NameUk, a.NameEn, a.UnitUk, a.UnitEn, a.IsFilterable))
+            .Select(a => new AttributeDefinitionDto(a.Id, a.NameUk, a.NameEn, a.UnitUk, a.UnitEn, a.IsFilterable, a.IsColor))
             .ToListAsync(ct);
 
     [HttpPost("{id:guid}/attributes")]
@@ -159,14 +179,15 @@ public class AdminCategoriesController : ApiControllerBase
             NameEn = string.IsNullOrWhiteSpace(r.NameEn) ? r.NameUk.Trim() : r.NameEn.Trim(),
             UnitUk = r.UnitUk?.Trim(),
             UnitEn = string.IsNullOrWhiteSpace(r.UnitEn) ? r.UnitUk?.Trim() : r.UnitEn.Trim(),
-            IsFilterable = r.IsFilterable
+            IsFilterable = r.IsFilterable,
+            IsColor = r.IsColor
         };
         _db.AttributeDefinitions.Add(attr);
         await _db.SaveChangesAsync(ct);
         await ProductCache.BumpAsync(_cache, ct);
 
         return StatusCode(StatusCodes.Status201Created,
-            new AttributeDefinitionDto(attr.Id, attr.NameUk, attr.NameEn, attr.UnitUk, attr.UnitEn, attr.IsFilterable));
+            new AttributeDefinitionDto(attr.Id, attr.NameUk, attr.NameEn, attr.UnitUk, attr.UnitEn, attr.IsFilterable, attr.IsColor));
     }
 
     [HttpPut("attributes/{attributeId:guid}")]
@@ -180,10 +201,11 @@ public class AdminCategoriesController : ApiControllerBase
         attr.UnitUk = r.UnitUk?.Trim();
         attr.UnitEn = string.IsNullOrWhiteSpace(r.UnitEn) ? attr.UnitUk : r.UnitEn.Trim();
         attr.IsFilterable = r.IsFilterable;
+        attr.IsColor = r.IsColor;
 
         await _db.SaveChangesAsync(ct);
         await ProductCache.BumpAsync(_cache, ct);
-        return new AttributeDefinitionDto(attr.Id, attr.NameUk, attr.NameEn, attr.UnitUk, attr.UnitEn, attr.IsFilterable);
+        return new AttributeDefinitionDto(attr.Id, attr.NameUk, attr.NameEn, attr.UnitUk, attr.UnitEn, attr.IsFilterable, attr.IsColor);
     }
 
     [HttpDelete("attributes/{attributeId:guid}")]

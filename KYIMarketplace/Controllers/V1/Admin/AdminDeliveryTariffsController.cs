@@ -50,6 +50,7 @@ public class AdminDeliveryTariffsController : ApiControllerBase
 
         await _db.SaveChangesAsync(ct);
         await _cache.RemoveAsync(DeliveryController.TariffsCacheKey, ct);
+        await ProductCache.BumpAsync(_cache, ct); // фільтр "безкоштовна доставка" залежить від порогів
 
         return new DeliveryTariffDto(tariff.DeliveryMethod, tariff.Price, tariff.FreeFrom, tariff.EstimatedDaysUk, tariff.EstimatedDaysEn, tariff.IsActive);
     }

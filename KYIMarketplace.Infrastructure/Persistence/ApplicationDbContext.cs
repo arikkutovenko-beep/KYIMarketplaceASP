@@ -51,6 +51,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<DeliveryTariff> DeliveryTariffs => Set<DeliveryTariff>();
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
     public DbSet<ReviewVote> ReviewVotes => Set<ReviewVote>();
+    public DbSet<ProductView> ProductViews => Set<ProductView>();
+    public DbSet<SavedCartItem> SavedCartItems => Set<SavedCartItem>();
+    public DbSet<NewsletterSubscriber> NewsletterSubscribers => Set<NewsletterSubscriber>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

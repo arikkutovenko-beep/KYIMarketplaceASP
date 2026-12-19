@@ -1,5 +1,14 @@
 namespace KYIMarketplace.Contracts;
 
+// ---------- Розсилка ----------
+public record NewsletterSubscribeRequest([Required, EmailAddress, StringLength(256)] string Email);
+public record NewsletterUnsubscribeRequest([Required, StringLength(64)] string Token);
+public record NewsletterSubscriberDto(Guid Id, string Email, bool IsActive, DateTime SubscribedAt, DateTime? UnsubscribedAt);
+
+// ---------- Нещодавно переглянуті ----------
+/// <summary>Від найновішого до найстарішого. Один товар - відкрито сторінку; кілька - перенесення історії гостя після входу.</summary>
+public record RecentlyViewedRequest([Required, MinLength(1), MaxLength(50)] List<Guid> ProductIds);
+
 // ---------- Інформаційні сторінки ----------
 public record InfoPageListItemDto(string Slug, string TitleUk, string TitleEn, int SortOrder);
 

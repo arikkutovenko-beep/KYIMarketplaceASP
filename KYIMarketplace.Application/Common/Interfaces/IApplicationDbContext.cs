@@ -43,6 +43,9 @@ public interface IApplicationDbContext
     DbSet<DeliveryTariff> DeliveryTariffs { get; }
     DbSet<OrderStatusHistory> OrderStatusHistory { get; }
     DbSet<ReviewVote> ReviewVotes { get; }
+    DbSet<ProductView> ProductViews { get; }
+    DbSet<SavedCartItem> SavedCartItems { get; }
+    DbSet<NewsletterSubscriber> NewsletterSubscribers { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

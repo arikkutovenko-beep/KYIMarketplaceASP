@@ -37,6 +37,11 @@ public static class EmailTemplates
             $"<p>Вітаємо, {E(name)}!</p><p>Щоб встановити новий пароль, натисніть кнопку:</p>{Button(link, "Скинути пароль")}" +
             "<p style=\"color:#888\">Посилання діє 1 годину. Якщо це були не ви - просто проігноруйте лист.</p>");
 
+    public static string NewsletterWelcome(string unsubscribeLink) =>
+        Wrap("Дякуємо за підписку!",
+            "<p>Ви отримуватимете новини, знижки та добірки KYI Marketplace.</p>" +
+            $"<p><a href=\"{E(unsubscribeLink)}\">Відписатися від розсилки</a></p>");
+
     public static string OrderCreated(Order o)
     {
         var rows = new StringBuilder();
@@ -50,6 +55,8 @@ public static class EmailTemplates
             $"<table width=\"100%\" cellpadding=\"6\" style=\"border-collapse:collapse\">{rows}</table>" +
             (o.DiscountAmount > 0 ? $"<p>Знижка: -{o.DiscountAmount:0.00} грн</p>" : "") +
             $"<p>Доставка: {(o.ShippingCost > 0 ? $"{o.ShippingCost:0.00} грн" : "безкоштовно")}</p>" +
+            (o.GiftWrap ? $"<p>Подарункове пакування: {o.GiftWrapCost:0.00} грн</p>" : "") +
+            (o.CustomerNote != null ? $"<p>Ваш коментар: <i>{E(o.CustomerNote)}</i></p>" : "") +
             $"<p><b>Разом до сплати: {o.TotalAmount:0.00} грн</b></p>" +
             $"<p>Статус: {StatusLabel(o.Status)}</p>");
     }

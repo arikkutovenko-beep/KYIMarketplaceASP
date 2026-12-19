@@ -3,7 +3,7 @@ namespace KYIMarketplace.Controllers.V1;
 [Route("api/v1/brands")]
 public class BrandsController : ApiControllerBase
 {
-    private const string CacheKey = "brands:all";
+    public const string CacheKey = "brands:all:v2";
 
     private readonly IApplicationDbContext _db;
     private readonly ICacheService _cache;
@@ -16,14 +16,21 @@ public class BrandsController : ApiControllerBase
         _storage = storage;
     }
 
+    /// <summary>Усі бренди; featured=true - лише для блоку "Бренди" на головній.</summary>
     [HttpGet]
-    public async Task<ActionResult<List<BrandDto>>> GetAll(CancellationToken ct)
+    public async Task<ActionResult<List<BrandDto>>> GetAll([FromQuery] bool? featured, CancellationToken ct)
+    {
+        var all = await LoadAllAsync(ct);
+        return featured == null ? all : all.Where(b => b.IsFeatured == featured).ToList();
+    }
+
+    private async Task<List<BrandDto>> LoadAllAsync(CancellationToken ct)
     {
         var cached = await _cache.GetAsync<List<BrandDto>>(CacheKey, ct);
         if (cached != null) return cached;
 
         var list = await _db.Brands.AsNoTracking().OrderBy(b => b.Name)
-            .Select(b => new BrandDto(b.Id, b.Name, b.Slug, b.LogoUrl)).ToListAsync(ct);
+            .Select(b => new BrandDto(b.Id, b.Name, b.Slug, b.LogoUrl, b.IsFeatured)).ToListAsync(ct);
         await _cache.SetAsync(CacheKey, list, TimeSpan.FromMinutes(30), ct);
         return list;
     }
@@ -39,11 +46,11 @@ public class BrandsController : ApiControllerBase
         var slug = await SlugHelper.EnsureUniqueAsync(SlugHelper.Generate(name),
             s => _db.Brands.IgnoreQueryFilters().AnyAsync(b => b.Slug == s, ct));
 
-        var brand = new Brand { Name = name, Slug = slug, LogoUrl = r.LogoUrl };
+        var brand = new Brand { Name = name, Slug = slug, LogoUrl = r.LogoUrl, IsFeatured = r.IsFeatured == true && User.IsInRole("Admin") };
         _db.Brands.Add(brand);
         await _db.SaveChangesAsync(ct);
         await _cache.RemoveAsync(CacheKey, ct);
-        return StatusCode(StatusCodes.Status201Created, new BrandDto(brand.Id, brand.Name, brand.Slug, brand.LogoUrl));
+        return StatusCode(StatusCodes.Status201Created, new BrandDto(brand.Id, brand.Name, brand.Slug, brand.LogoUrl, brand.IsFeatured));
     }
 
     [Authorize(Roles = "Admin")]
@@ -59,10 +66,11 @@ public class BrandsController : ApiControllerBase
 
         brand.Name = name;
         brand.LogoUrl = r.LogoUrl;
+        if (r.IsFeatured != null) brand.IsFeatured = r.IsFeatured.Value;
         await _db.SaveChangesAsync(ct);
         await _cache.RemoveAsync(CacheKey, ct);
         await ProductCache.BumpAsync(_cache, ct);
-        return new BrandDto(brand.Id, brand.Name, brand.Slug, brand.LogoUrl);
+        return new BrandDto(brand.Id, brand.Name, brand.Slug, brand.LogoUrl, brand.IsFeatured);
     }
 
     [Authorize(Roles = "Admin")]
@@ -80,7 +88,7 @@ public class BrandsController : ApiControllerBase
         await _db.SaveChangesAsync(ct);
         await ImageUploadHelper.TryDeleteAsync(_storage, old, ct);
         await _cache.RemoveAsync(CacheKey, ct);
-        return new BrandDto(brand.Id, brand.Name, brand.Slug, brand.LogoUrl);
+        return new BrandDto(brand.Id, brand.Name, brand.Slug, brand.LogoUrl, brand.IsFeatured);
     }
 
     [Authorize(Roles = "Admin")]

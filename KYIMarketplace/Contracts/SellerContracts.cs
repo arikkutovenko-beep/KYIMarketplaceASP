@@ -106,7 +106,9 @@ public record SellerOrderDto(
     string CustomerEmail,
     int ItemsCount,
     decimal SellerTotal,
-    List<SellerOrderItemDto> Items);
+    List<SellerOrderItemDto> Items,
+    bool GiftWrap,
+    string? CustomerNote);
 
 public record UpdateFulfillmentRequest(FulfillmentStatus Status, [StringLength(100)] string? TrackingNumber);
 

@@ -193,7 +193,8 @@ public class SellerOrdersController : SellerControllerBase
 
             return new SellerOrderDto(o.Id, o.OrderNumber, o.CreatedAt, o.Status, fulfillment, o.IsPaid, o.PaymentMethod,
                 o.DeliveryMethod, o.DeliveryCity, o.DeliveryAddress, $"{o.CustomerFirstName} {o.CustomerLastName}".Trim(),
-                o.CustomerPhone, o.CustomerEmail, items.Sum(i => i.Quantity), active.Sum(i => i.LineTotal), items);
+                o.CustomerPhone, o.CustomerEmail, items.Sum(i => i.Quantity), active.Sum(i => i.LineTotal), items,
+                o.GiftWrap, o.CustomerNote);
         }).ToList();
     }
 }

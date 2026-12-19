@@ -15,18 +15,30 @@ public class AdminBannersController : ApiControllerBase
         _cache = cache;
     }
 
-    private static BannerDto ToDto(Banner b) => new(b.Id, b.TitleUk, b.TitleEn, b.ImageUrl, b.TargetUrl, b.SortOrder, b.IsActive);
+    private static BannerDto ToDto(Banner b) => BannerMapper.ToDto(b);
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static void ApplyTexts(Banner banner, BannerForm form)
+    {
+        banner.Placement = form.Placement;
+        banner.SubtitleUk = Clean(form.SubtitleUk);
+        banner.SubtitleEn = Clean(form.SubtitleEn) ?? banner.SubtitleUk;
+        banner.ButtonTextUk = Clean(form.ButtonTextUk);
+        banner.ButtonTextEn = Clean(form.ButtonTextEn) ?? banner.ButtonTextUk;
+    }
 
     [HttpGet]
     public async Task<ActionResult<List<BannerDto>>> GetAll(CancellationToken ct) =>
-        await _db.Banners.AsNoTracking().OrderBy(b => b.SortOrder)
-            .Select(b => new BannerDto(b.Id, b.TitleUk, b.TitleEn, b.ImageUrl, b.TargetUrl, b.SortOrder, b.IsActive))
+        await _db.Banners.AsNoTracking().OrderBy(b => b.Placement).ThenBy(b => b.SortOrder)
+            .Select(BannerMapper.Projection)
             .ToListAsync(ct);
 
     [HttpPost]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<BannerDto>> Create([FromForm] BannerForm form, CancellationToken ct)
     {
+        if (!Enum.IsDefined(form.Placement)) return Fail(400, "Невідоме місце банера.");
         if (form.Image == null) return Fail(400, "Додайте зображення банера.");
         var error = ImageUploadHelper.Validate(form.Image);
         if (error != null) return Fail(400, error);
@@ -41,6 +53,7 @@ public class AdminBannersController : ApiControllerBase
             ImageUrl = await ImageUploadHelper.UploadAsync(_storage, form.Image, "banners", ct)
         };
 
+        ApplyTexts(banner, form);
         _db.Banners.Add(banner);
         await _db.SaveChangesAsync(ct);
         await _cache.RemoveAsync(BannersController.CacheKey, ct);
@@ -53,6 +66,8 @@ public class AdminBannersController : ApiControllerBase
     {
         var banner = await _db.Banners.FirstOrDefaultAsync(b => b.Id == id, ct);
         if (banner == null) return Fail(404, "Банер не знайдено.");
+
+        if (!Enum.IsDefined(form.Placement)) return Fail(400, "Невідоме місце банера.");
 
         string? oldImage = null;
         if (form.Image != null)
@@ -68,6 +83,7 @@ public class AdminBannersController : ApiControllerBase
         banner.TargetUrl = form.TargetUrl.Trim();
         banner.SortOrder = form.SortOrder;
         banner.IsActive = form.IsActive;
+        ApplyTexts(banner, form);
 
         await _db.SaveChangesAsync(ct);
         await ImageUploadHelper.TryDeleteAsync(_storage, oldImage, ct);

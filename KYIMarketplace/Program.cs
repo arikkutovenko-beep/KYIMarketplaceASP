@@ -5,6 +5,7 @@ using KYIMarketplace.Infrastructure;
 using KYIMarketplace.Infrastructure.Persistence;
 using KYIMarketplace.Infrastructure.Services;
 using Microsoft.Extensions.FileProviders;
+using KYIMarketplace.Controllers.V1;
 using KYIMarketplace.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -16,7 +17,7 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<CartStorage>();
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(o => o.Filters.Add<MessageTranslationFilter>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // ---------- JWT ----------
@@ -81,6 +82,14 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
+    await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync();
+
+    // Після оновлення сервера в Redis можуть лишитися довідники старого формату - скидаємо їх
+    var cache = scope.ServiceProvider.GetRequiredService<ICacheService>();
+    await CategoryTreeHelper.InvalidateAsync(cache, CancellationToken.None);
+    foreach (var key in new[] { CategoriesController.TreeKey, BrandsController.CacheKey, BannersController.CacheKey })
+        await cache.RemoveAsync(key);
+    await ProductCache.BumpAsync(cache, CancellationToken.None);
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();

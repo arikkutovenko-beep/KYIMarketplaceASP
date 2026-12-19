@@ -2,7 +2,7 @@ namespace KYIMarketplace.Common;
 
 public static class CategoryTreeHelper
 {
-    private const string AllKey = "categories:all";
+    private const string AllKey = "categories:all:v2";
 
     public static async Task<List<CategoryNode>> GetAllAsync(IApplicationDbContext db, ICacheService cache, CancellationToken ct)
     {
@@ -10,7 +10,7 @@ public static class CategoryTreeHelper
         if (cached != null) return cached;
 
         var list = await db.Categories.AsNoTracking()
-            .Select(c => new CategoryNode(c.Id, c.ParentCategoryId, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder))
+            .Select(c => new CategoryNode(c.Id, c.ParentCategoryId, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, c.ImageUrl, c.IsPopular))
             .ToListAsync(ct);
 
         await cache.SetAsync(AllKey, list, TimeSpan.FromMinutes(30), ct);
@@ -69,7 +69,7 @@ public static class CategoryTreeHelper
             if (depth > 10) return new List<CategoryDto>();
             return lookup[parent]
                 .OrderBy(c => c.DisplayOrder).ThenBy(c => c.NameUk)
-                .Select(c => new CategoryDto(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, Build(c.Id, depth + 1)))
+                .Select(c => new CategoryDto(c.Id, c.NameUk, c.NameEn, c.Slug, c.IconUrl, c.DisplayOrder, Build(c.Id, depth + 1), c.ImageUrl, c.IsPopular))
                 .ToList();
         }
 

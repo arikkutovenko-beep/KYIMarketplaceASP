@@ -115,6 +115,8 @@ public abstract class ProductManagementControllerBase : ApiControllerBase
             Slug = slug,
             DescriptionUk = r.DescriptionUk?.Trim() ?? string.Empty,
             DescriptionEn = string.IsNullOrWhiteSpace(r.DescriptionEn) ? (r.DescriptionUk?.Trim() ?? string.Empty) : r.DescriptionEn.Trim(),
+            ShortDescriptionUk = Clean(r.ShortDescriptionUk),
+            ShortDescriptionEn = Clean(r.ShortDescriptionEn) ?? Clean(r.ShortDescriptionUk),
             CategoryId = r.CategoryId,
             BrandId = r.BrandId,
             SellerId = sellerId.Value,
@@ -147,6 +149,16 @@ public abstract class ProductManagementControllerBase : ApiControllerBase
         product.NameEn = string.IsNullOrWhiteSpace(r.NameEn) ? product.NameUk : r.NameEn.Trim();
         product.DescriptionUk = r.DescriptionUk?.Trim() ?? string.Empty;
         product.DescriptionEn = string.IsNullOrWhiteSpace(r.DescriptionEn) ? product.DescriptionUk : r.DescriptionEn.Trim();
+        if (r.ShortDescriptionUk != null)
+        {
+            product.ShortDescriptionUk = Clean(r.ShortDescriptionUk);
+            product.ShortDescriptionEn = Clean(r.ShortDescriptionEn) ?? product.ShortDescriptionUk;
+        }
+        else if (r.ShortDescriptionEn != null)
+        {
+            product.ShortDescriptionEn = Clean(r.ShortDescriptionEn) ?? product.ShortDescriptionUk;
+        }
+
         product.CategoryId = r.CategoryId;
         product.BrandId = r.BrandId;
         product.IsActive = r.IsActive;
@@ -416,6 +428,8 @@ public abstract class ProductManagementControllerBase : ApiControllerBase
         return null;
     }
 
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static List<ProductVariant> BuildVariants(List<VariantInput> inputs)
     {
         var defaultIndex = inputs.FindIndex(v => v.IsDefault);
@@ -464,6 +478,7 @@ public abstract class ProductManagementControllerBase : ApiControllerBase
             p.Variants.OrderByDescending(v => v.IsDefault).ThenBy(v => v.Price).Select(ToDto).ToList(),
             p.AttributeValues.OrderBy(a => a.AttributeDefinition.NameUk)
                 .Select(a => new ProductAttributeDto(a.AttributeDefinitionId, a.AttributeDefinition.NameUk, a.AttributeDefinition.NameEn,
-                    a.AttributeDefinition.UnitUk, a.AttributeDefinition.UnitEn, a.ValueUk, a.ValueEn)).ToList());
+                    a.AttributeDefinition.UnitUk, a.AttributeDefinition.UnitEn, a.ValueUk, a.ValueEn)).ToList(),
+            p.ShortDescriptionUk, p.ShortDescriptionEn);
     }
 }

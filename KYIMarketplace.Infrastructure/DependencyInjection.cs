@@ -52,6 +52,7 @@ public static class DependencyInjection
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IPasswordHasher<ApplicationUser>, PasswordHasher<ApplicationUser>>();
         services.AddScoped<DbInitializer>();
+        services.AddScoped<DemoDataSeeder>();
 
         return services;
     }

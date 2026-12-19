@@ -11,15 +11,43 @@ public static class ProductProjections
         p.NameUk,
         p.NameEn,
         p.Variants.SelectMany(v => v.Images).OrderByDescending(i => i.IsMain).ThenBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-        p.Variants.OrderBy(v => v.Price).Select(v => v.Price).FirstOrDefault(),
-        p.Variants.OrderBy(v => v.Price).Select(v => v.OldPrice).FirstOrDefault(),
+        p.Variants.OrderByDescending(v => v.StockQuantity > 0).ThenBy(v => v.Price).ThenBy(v => v.Id).Select(v => v.Price).FirstOrDefault(),
+        p.Variants.OrderByDescending(v => v.StockQuantity > 0).ThenBy(v => v.Price).ThenBy(v => v.Id).Select(v => v.OldPrice).FirstOrDefault(),
         p.Variants.Any(v => v.StockQuantity > 0),
         p.AverageRating,
         p.ReviewsCount,
         p.Brand.Name,
         p.SellerId,
         p.Seller.Name,
-        p.CreatedAt);
+        p.CreatedAt,
+        p.CategoryId,
+        p.Variants.OrderByDescending(v => v.StockQuantity > 0).ThenBy(v => v.Price).ThenBy(v => v.Id).Select(v => (Guid?)v.Id).FirstOrDefault(),
+        p.Variants.OrderByDescending(v => v.StockQuantity > 0).ThenBy(v => v.Price).ThenBy(v => v.Id).Select(v => v.StockQuantity).FirstOrDefault(),
+        p.SalesCount,
+        p.ShortDescriptionUk,
+        p.ShortDescriptionEn);
+
+    /// <summary>Товари, які видно покупцям.</summary>
+    public static IQueryable<Product> Visible(this IQueryable<Product> q) =>
+        q.Where(p => p.IsActive && p.Seller.Status == SellerStatus.Approved);
+
+    /// <summary>Картки за списком id зі збереженням порядку (недоступні товари пропускаються).</summary>
+    public static async Task<List<ProductListItemDto>> ByIdsAsync(IApplicationDbContext db, IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0) return new List<ProductListItemDto>();
+        var found = (await db.Products.AsNoTracking().Visible().Where(p => ids.Contains(p.Id)).Select(ListItem).ToListAsync(ct))
+            .ToDictionary(p => p.Id);
+        return ids.Distinct().Where(found.ContainsKey).Select(id => found[id]).ToList();
+    }
+}
+
+public static class BannerMapper
+{
+    public static readonly Expression<Func<Banner, BannerDto>> Projection = b => new BannerDto(
+        b.Id, b.TitleUk, b.TitleEn, b.ImageUrl, b.TargetUrl, b.SortOrder, b.IsActive,
+        b.Placement, b.SubtitleUk, b.SubtitleEn, b.ButtonTextUk, b.ButtonTextEn);
+
+    public static readonly Func<Banner, BannerDto> ToDto = Projection.Compile();
 }
 
 public static class SellerMapper
@@ -96,7 +124,8 @@ public static class OrderMapper
                     i.Quantity, i.UnitPriceSnapshot * i.Quantity, x?.Image, x?.Slug,
                     i.SellerId, sellers.GetValueOrDefault(i.SellerId), i.FulfillmentStatus, i.TrackingNumber);
             }).ToList(),
-            history.GetValueOrDefault(o.Id) ?? new List<OrderTimelineEntryDto> { new(o.Status, o.CreatedAt, null) })).ToList();
+            history.GetValueOrDefault(o.Id) ?? new List<OrderTimelineEntryDto> { new(o.Status, o.CreatedAt, null) },
+            o.GiftWrap, o.GiftWrapCost, o.CustomerNote)).ToList();
     }
 }
 

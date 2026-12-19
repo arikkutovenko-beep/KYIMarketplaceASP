@@ -89,6 +89,18 @@ public class ComplaintConfiguration : IEntityTypeConfiguration<Complaint>
     }
 }
 
+public class ProductViewConfiguration : IEntityTypeConfiguration<ProductView>
+{
+    public void Configure(EntityTypeBuilder<ProductView> b)
+    {
+        b.HasIndex(v => new { v.UserId, v.ProductId }).IsUnique().HasFilter(NotDeleted);
+        b.HasIndex(v => new { v.UserId, v.ViewedAt });
+
+        b.HasOne(v => v.User).WithMany().HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(v => v.Product).WithMany().HasForeignKey(v => v.ProductId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class WishlistItemConfiguration : IEntityTypeConfiguration<WishlistItem>
 {
     public void Configure(EntityTypeBuilder<WishlistItem> b)

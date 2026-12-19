@@ -13,6 +13,7 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
         b.Property(c => c.NameEn).HasMaxLength(200).IsRequired();
         b.Property(c => c.Slug).HasMaxLength(250).IsRequired();
         b.Property(c => c.IconUrl).HasMaxLength(UrlLength);
+        b.Property(c => c.ImageUrl).HasMaxLength(UrlLength);
 
         b.HasIndex(c => c.Slug).IsUnique().HasFilter(NotDeleted);
         b.HasIndex(c => new { c.ParentCategoryId, c.DisplayOrder });
@@ -65,6 +66,8 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.Property(p => p.NameUk).HasMaxLength(300).IsRequired();
         b.Property(p => p.NameEn).HasMaxLength(300).IsRequired();
         b.Property(p => p.Slug).HasMaxLength(350).IsRequired();
+        b.Property(p => p.ShortDescriptionUk).HasMaxLength(200);
+        b.Property(p => p.ShortDescriptionEn).HasMaxLength(200);
         b.Property(p => p.DescriptionUk).HasMaxLength(10000);
         b.Property(p => p.DescriptionEn).HasMaxLength(10000);
 

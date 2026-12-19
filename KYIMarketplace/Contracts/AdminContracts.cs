@@ -57,15 +57,17 @@ public record AdminOrderListItemDto(
 public record UpdateOrderStatusRequest(OrderStatus Status, [StringLength(100)] string? TrackingNumber, [StringLength(500)] string? Comment = null);
 
 // ---------- Categories ----------
-public record AdminCategoryDto(Guid Id, string NameUk, string NameEn, string Slug, string? IconUrl, int DisplayOrder, Guid? ParentCategoryId);
-public record CategoryRequest([Required, StringLength(200)] string NameUk, [StringLength(200)] string? NameEn, Guid? ParentCategoryId, int? DisplayOrder);
+public record AdminCategoryDto(Guid Id, string NameUk, string NameEn, string Slug, string? IconUrl, int DisplayOrder, Guid? ParentCategoryId, string? ImageUrl, bool IsPopular);
+/// <summary>IsPopular = null - не змінювати.</summary>
+public record CategoryRequest([Required, StringLength(200)] string NameUk, [StringLength(200)] string? NameEn, Guid? ParentCategoryId, int? DisplayOrder, bool? IsPopular = null);
 public record ReorderItem(Guid Id, int DisplayOrder);
 public record AttributeDefinitionRequest(
     [Required, StringLength(200)] string NameUk,
     [StringLength(200)] string? NameEn,
     [StringLength(50)] string? UnitUk,
     [StringLength(50)] string? UnitEn,
-    bool IsFilterable = true);
+    bool IsFilterable = true,
+    bool IsColor = false);
 
 // ---------- Promo codes ----------
 public record PromoCodeRequest(
@@ -93,14 +95,29 @@ public record PromoCodeDto(
 // ---------- Banners ----------
 public class BannerForm
 {
-    [Required, StringLength(300)]
+    [Required, StringLength(200)]
     public string TitleUk { get; set; } = string.Empty;
 
-    [StringLength(300)]
+    [StringLength(200)]
     public string? TitleEn { get; set; }
 
     [Required, StringLength(1000)]
     public string TargetUrl { get; set; } = string.Empty;
+
+    /// <summary>Hero - слайдер, Promo - бічний банер, Collection - нова колекція, Wide - широкий банер, Search - блок у пошуку.</summary>
+    public BannerPlacement Placement { get; set; } = BannerPlacement.Hero;
+
+    [StringLength(500)]
+    public string? SubtitleUk { get; set; }
+
+    [StringLength(500)]
+    public string? SubtitleEn { get; set; }
+
+    [StringLength(100)]
+    public string? ButtonTextUk { get; set; }
+
+    [StringLength(100)]
+    public string? ButtonTextEn { get; set; }
 
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
@@ -193,9 +210,11 @@ public record CreateProductRequest(
     Guid? SellerId,
     bool IsActive,
     [Required, MinLength(1)] List<VariantInput> Variants,
-    List<ProductAttributeInput>? Attributes);
+    List<ProductAttributeInput>? Attributes,
+    [StringLength(200)] string? ShortDescriptionUk = null,
+    [StringLength(200)] string? ShortDescriptionEn = null);
 
-/// <summary>Attributes = null - не змінювати; порожній список - очистити.</summary>
+/// <summary>Attributes / ShortDescription = null - не змінювати; порожній список / рядок - очистити.</summary>
 public record UpdateProductRequest(
     [Required, StringLength(300)] string NameUk,
     [StringLength(300)] string? NameEn,
@@ -204,7 +223,9 @@ public record UpdateProductRequest(
     Guid CategoryId,
     Guid BrandId,
     bool IsActive,
-    List<ProductAttributeInput>? Attributes);
+    List<ProductAttributeInput>? Attributes,
+    [StringLength(200)] string? ShortDescriptionUk = null,
+    [StringLength(200)] string? ShortDescriptionEn = null);
 
 public record SetActiveRequest(bool IsActive);
 
@@ -249,7 +270,9 @@ public record ManagedProductDto(
     int ReviewsCount,
     DateTime CreatedAt,
     List<VariantDto> Variants,
-    List<ProductAttributeDto> Attributes);
+    List<ProductAttributeDto> Attributes,
+    string? ShortDescriptionUk,
+    string? ShortDescriptionEn);
 
 public record ApplyDiscountRequest(
     [Range(1, 90)] decimal Percent,
