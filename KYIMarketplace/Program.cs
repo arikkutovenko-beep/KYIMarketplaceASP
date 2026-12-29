@@ -16,6 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<CartStorage>();
+builder.Services.AddSingleton<LoginGuard>();
+builder.Services.AddAuthRateLimit(builder.Configuration);
 
 builder.Services.AddControllers(o => o.Filters.Add<MessageTranslationFilter>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -115,6 +117,7 @@ if (!string.Equals(app.Configuration["Storage:Provider"], "S3", StringComparison
 
 app.UseHttpsRedirection();
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -122,3 +125,6 @@ app.MapControllers();
 app.MapHealthChecks("/health");
 
 app.Run();
+
+/// <summary>Потрібен інтеграційним тестам (WebApplicationFactory).</summary>
+public partial class Program;

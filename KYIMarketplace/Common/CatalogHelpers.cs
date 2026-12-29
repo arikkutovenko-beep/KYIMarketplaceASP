@@ -8,7 +8,8 @@ public static class ColorPalette
         ["Silver"] = "#C9CBCC", ["Liquid silver"] = "#C9CBCC", ["Chrome"] = "#D5D8DA", ["Black"] = "#141613", ["White"] = "#FFFFFF",
         ["Lime"] = "#C6FF33", ["Grey"] = "#8C908C", ["Gray"] = "#8C908C", ["Graphite"] = "#4A4D4A", ["Red"] = "#C8402F",
         ["Blue"] = "#3B6FD4", ["Green"] = "#5E7A3A", ["Beige"] = "#E3D9C6", ["Brown"] = "#7A5236", ["Pink"] = "#E7B7BB",
-        ["Purple"] = "#8E7BB5", ["Yellow"] = "#F0C93A", ["Orange"] = "#D97D32", ["Gold"] = "#C9A55A"
+        ["Purple"] = "#8E7BB5", ["Yellow"] = "#F0C93A", ["Orange"] = "#D97D32", ["Gold"] = "#C9A55A",
+        ["Terracotta"] = "#B55A30", ["Burgundy"] = "#5E1826", ["Amber"] = "#B9691C", ["Dark green"] = "#2F5220", ["Light blue"] = "#86A9CF"
     };
 
     public static string? HexOf(string valueEn)

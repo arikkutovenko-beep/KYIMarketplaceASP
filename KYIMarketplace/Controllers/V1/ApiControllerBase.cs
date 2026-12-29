@@ -26,5 +26,5 @@ public abstract class ApiControllerBase : ControllerBase
         (Math.Max(page, 1), Math.Clamp(size, 1, max));
 
     protected string FrontendUrl(IConfiguration cfg) =>
-        (cfg["Frontend:BaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+        (cfg["Frontend:BaseUrl"] ?? "http://localhost:5173").TrimEnd('/');
 }

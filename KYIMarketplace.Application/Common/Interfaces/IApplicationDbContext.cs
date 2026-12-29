@@ -4,6 +4,7 @@ using KYIMarketplace.Domain.Entities.Interactions;
 using KYIMarketplace.Domain.Entities.Orders;
 using KYIMarketplace.Domain.Entities.Users;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace KYIMarketplace.Application.Common.Interfaces;
 
@@ -46,6 +47,9 @@ public interface IApplicationDbContext
     DbSet<ProductView> ProductViews { get; }
     DbSet<SavedCartItem> SavedCartItems { get; }
     DbSet<NewsletterSubscriber> NewsletterSubscribers { get; }
+
+    /// <summary>Для транзакцій: Database.BeginTransactionAsync().</summary>
+    DatabaseFacade Database { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

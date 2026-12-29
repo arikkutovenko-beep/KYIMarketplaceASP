@@ -1,6 +1,6 @@
 @KYIMarketplace_HostAddress = http://localhost:5271
 
-GET {{KYIMarketplace_HostAddress}}/weatherforecast/
+GET {{KYIMarketplace_HostAddress}}/api/v1/products
 Accept: application/json
 
 ###

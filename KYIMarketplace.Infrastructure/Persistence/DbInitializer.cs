@@ -88,14 +88,14 @@ public class DbInitializer
             new InfoPage
             {
                 Slug = "returns", SortOrder = 3, TitleUk = "Повернення", TitleEn = "Returns",
-                ContentUk = "## Повернення протягом 14 днів\n\n1. Зверніться до підтримки через форму на сторінці контактів, вказавши номер замовлення.\n2. Запакуйте товар в оригінальне пакування з усією комплектацією.\n3. Надішліть посилку Новою поштою.\n4. Кошти повертаються протягом 3-5 робочих днів.\n\nНе підлягають поверненню: відкриті засоби гігієни та косметика, персоналізовані товари.",
-                ContentEn = "## 14-day returns\n\n1. Contact support via the form on the contacts page with your order number.\n2. Pack the item in its original packaging with all accessories.\n3. Ship the parcel via Nova Poshta.\n4. Refunds are issued within 3-5 business days.\n\nNon-returnable: opened hygiene and beauty products, personalised items."
+                ContentUk = "## Повернення протягом 30 днів\n\n1. Зверніться до підтримки через форму на сторінці контактів, вказавши номер замовлення.\n2. Запакуйте товар в оригінальне пакування з усією комплектацією.\n3. Надішліть посилку Новою поштою.\n4. Кошти повертаються протягом 3-5 робочих днів.\n\nНе підлягають поверненню: відкриті засоби гігієни та косметика, персоналізовані товари.",
+                ContentEn = "## 30-day returns\n\n1. Contact support via the form on the contacts page with your order number.\n2. Pack the item in its original packaging with all accessories.\n3. Ship the parcel via Nova Poshta.\n4. Refunds are issued within 3-5 business days.\n\nNon-returnable: opened hygiene and beauty products, personalised items."
             },
             new InfoPage
             {
                 Slug = "contacts", SortOrder = 4, TitleUk = "Контакти", TitleEn = "Contacts",
-                ContentUk = "## Служба підтримки\n\nПн-Нд, 08:00-22:00\n\n- Телефон: 0 800 000 000 (безкоштовно по Україні)\n- Email: support@kyi.local\n\nАбо напишіть нам через форму нижче.",
-                ContentEn = "## Customer support\n\nMon-Sun, 08:00-22:00\n\n- Phone: 0 800 000 000 (toll-free in Ukraine)\n- Email: support@kyi.local\n\nOr write to us using the form below."
+                ContentUk = "## Служба підтримки\n\nЦілодобово, без вихідних\n\n- Телефон: 0 800 000 000 (безкоштовно по Україні)\n- Email: support@kyi.local\n\nАбо напишіть нам через форму нижче.",
+                ContentEn = "## Customer support\n\n24/7\n\n- Phone: 0 800 000 000 (toll-free in Ukraine)\n- Email: support@kyi.local\n\nOr write to us using the form below."
             },
             new InfoPage
             {
@@ -160,8 +160,8 @@ public class DbInitializer
                 AnswerEn = "Online card payment and cash on delivery." },
             new FaqItem { Category = FaqCategory.Returns, SortOrder = 1,
                 QuestionUk = "Як повернути товар?", QuestionEn = "How do I return an item?",
-                AnswerUk = "Протягом 14 днів зверніться до підтримки через форму \"Напишіть нам\" і вкажіть номер замовлення.",
-                AnswerEn = "Within 14 days contact support via the \"Write to us\" form and include your order number." },
+                AnswerUk = "Протягом 30 днів зверніться до підтримки через форму \"Напишіть нам\" і вкажіть номер замовлення.",
+                AnswerEn = "Within 30 days contact support via the \"Write to us\" form and include your order number." },
             new FaqItem { Category = FaqCategory.Account, SortOrder = 1,
                 QuestionUk = "Як змінити пароль?", QuestionEn = "How do I change my password?",
                 AnswerUk = "Кабінет -> Профіль -> Змінити пароль. Якщо ви забули пароль - скористайтеся \"Забули пароль?\" на сторінці входу.",

@@ -288,7 +288,7 @@ public class CartController : ApiControllerBase
             .OrderBy(x => x.Row.NameUk).ThenBy(x => x.Row.Id)
             .Select(x => new CartItemDto(x.Row.Id, x.Row.ProductId, x.Row.Slug, x.Row.NameUk, x.Row.NameEn, x.Row.VariantNameUk, x.Row.VariantNameEn,
                 x.Row.Sku, x.Row.Image, x.Row.Price, x.Row.OldPrice, x.Qty, x.Row.Stock, x.Row.Price * x.Qty, x.Row.Stock >= x.Qty && x.Qty > 0,
-                x.Row.Brand, x.Row.ShortUk, x.Row.ShortEn))
+                x.Row.Brand, x.Row.ShortUk, x.Row.ShortEn, ColorPalette.HexOf(x.Row.VariantNameEn)))
             .ToList();
 
     private async Task<CartDto> BuildAsync(Guid? uid, string? anon, Dictionary<Guid, int> lines, CancellationToken ct)

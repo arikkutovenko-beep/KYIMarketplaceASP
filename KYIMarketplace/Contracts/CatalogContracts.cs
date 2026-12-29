@@ -126,6 +126,8 @@ public class ProductListQuery
     /// <summary>Фільтр "Категорія" з кількома галочками (разом з підкатегоріями). Діє всередині CategoryId/CategorySlug.</summary>
     public List<Guid>? CategoryIds { get; set; }
     public List<Guid>? BrandIds { get; set; }
+    /// <summary>Те саме, що BrandIds, але за slug бренду (зручно для посилань).</summary>
+    public List<string>? BrandSlugs { get; set; }
     public List<Guid>? SellerIds { get; set; }
     public decimal? MinPrice { get; set; }
     public decimal? MaxPrice { get; set; }
@@ -140,6 +142,9 @@ public class ProductListQuery
     /// <summary>Фільтри за характеристиками у форматі "{attributeDefinitionId}:{value}", можна повторювати.</summary>
     public List<string>? Attr { get; set; }
 
+    /// <summary>Кольори (ValueEn). На відміну від Attr, діє одразу на всі розділи каталогу.</summary>
+    public List<string>? Colors { get; set; }
+
     /// <summary>price_asc | price_desc | newest | rating | popular</summary>
     public string? Sort { get; set; }
 
@@ -152,7 +157,8 @@ public record CachedProductPage(List<ProductListItemDto> Items, int Total);
 public record SuggestProductDto(Guid Id, string Slug, string NameUk, string NameEn, string? ImageUrl, decimal Price);
 public record SuggestResponse(List<SuggestProductDto> Products, List<BreadcrumbDto> Categories);
 
-public record FacetDto(Guid Id, string Name, int Count);
+/// <summary>Slug є лише в брендів - для посилань виду /catalog?brand=voxo.</summary>
+public record FacetDto(Guid Id, string Name, int Count, string? Slug = null);
 /// <summary>ColorHex - колір квадратика для характеристик-кольорів (null, якщо колір невідомий).</summary>
 public record AttributeValueFacetDto(string ValueUk, string ValueEn, int Count, string? ColorHex);
 public record AttributeFacetDto(Guid Id, string NameUk, string NameEn, string? UnitUk, string? UnitEn, List<AttributeValueFacetDto> Values, bool IsColor);
@@ -167,7 +173,8 @@ public record RatingFacetDto(int MinRating, int Count);
 /// TotalCount - скільки всього товарів знайдено без урахування фільтрів.
 /// </summary>
 public record ProductFiltersDto(decimal? MinPrice, decimal? MaxPrice, List<FacetDto> Brands, List<FacetDto> Sellers, List<AttributeFacetDto> Attributes,
-    List<CategoryFacetDto>? Categories = null, List<RatingFacetDto>? Ratings = null, int TotalCount = 0, List<PriceBucketDto>? PriceHistogram = null);
+    List<CategoryFacetDto>? Categories = null, List<RatingFacetDto>? Ratings = null, int TotalCount = 0, List<PriceBucketDto>? PriceHistogram = null,
+    List<AttributeValueFacetDto>? Colors = null);
 
 public record RelatedSearchDto(string TextUk, string TextEn);
 

@@ -64,9 +64,9 @@ services:
       Storage__Provider: Local
       Storage__LocalPath: /app/uploads
       Storage__PublicBaseUrl: "${PUBLIC_API_URL:-http://localhost:8080}/uploads"
-      Frontend__BaseUrl: ${FRONTEND_URL:-http://localhost:3000}
-      Cors__AllowedOrigins__0: ${FRONTEND_URL:-http://localhost:3000}
-      Cors__AllowedOrigins__1: http://localhost:5173
+      Frontend__BaseUrl: ${FRONTEND_URL:-http://localhost:5173}
+      Cors__AllowedOrigins__0: ${FRONTEND_URL:-http://localhost:5173}
+      Cors__AllowedOrigins__1: http://localhost:3000
       Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       NovaPoshta__ApiKey: ${NOVAPOSHTA_API_KEY:-}
       Currency__UsdRate: ${USD_RATE:-41.5}

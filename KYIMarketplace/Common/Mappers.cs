@@ -131,6 +131,13 @@ public static class OrderMapper
 
 public static class OrderStockHelper
 {
+    /// <summary>
+    /// Блокує рядок замовлення до кінця транзакції: два одночасні скасування не повернуть товар на склад двічі.
+    /// Викликати до завантаження замовлення.
+    /// </summary>
+    public static Task LockAsync(IApplicationDbContext db, Guid orderId, CancellationToken ct) =>
+        db.Orders.Where(o => o.Id == orderId).ExecuteUpdateAsync(s => s.SetProperty(o => o.UpdatedAt, DateTime.UtcNow), ct);
+
     /// <summary>Повертає товар на склад (скасування/повернення) і зменшує лічильник продажів.</summary>
     public static async Task RestoreStockAsync(IApplicationDbContext db, Order order, CancellationToken ct)
     {

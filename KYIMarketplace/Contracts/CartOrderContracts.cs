@@ -22,7 +22,8 @@ public record CartItemDto(
     bool IsAvailable,
     string BrandName,
     string? ShortDescriptionUk,
-    string? ShortDescriptionEn);
+    string? ShortDescriptionEn,
+    string? ColorHex);
 
 /// <summary>SavedItems - товари, відкладені "на потім" (не входять у суму й не оформлюються).</summary>
 public record CartDto(string? CartId, List<CartItemDto> Items, int TotalQuantity, decimal SubTotal, decimal DiscountAmount, List<CartItemDto> SavedItems);

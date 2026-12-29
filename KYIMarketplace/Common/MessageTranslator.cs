@@ -121,6 +121,8 @@ public static class MessageTranslator
         // реєстрація, вхід, профіль
         ["Акаунт заблоковано."] = "This account is blocked.",
         ["Невірний логін або пароль."] = "Incorrect login or password.",
+        ["Забагато невдалих спроб входу. Спробуйте через 15 хвилин."] = "Too many failed sign-in attempts. Please try again in 15 minutes.",
+        ["Забагато запитів. Спробуйте за хвилину."] = "Too many requests. Please try again in a minute.",
         ["Некоректний номер телефону."] = "Invalid phone number.",
         [PasswordPolicy.Message] = "The password must be at least 8 characters long and contain a letter, a digit and a symbol.",
         ["Користувач з такою електронною поштою вже існує."] = "A user with this email already exists.",

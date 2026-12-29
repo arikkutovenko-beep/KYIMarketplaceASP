@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KYIMarketplace.Controllers.V1;
 
@@ -15,6 +16,7 @@ public class AuthController : ApiControllerBase
     private readonly IGoogleTokenValidator _google;
     private readonly IConfiguration _cfg;
     private readonly ILogger<AuthController> _logger;
+    private readonly LoginGuard _guard;
 
     public AuthController(
         IApplicationDbContext db,
@@ -23,8 +25,10 @@ public class AuthController : ApiControllerBase
         IEmailService email,
         IGoogleTokenValidator google,
         IConfiguration cfg,
-        ILogger<AuthController> logger)
+        ILogger<AuthController> logger,
+        LoginGuard guard)
     {
+        _guard = guard;
         _db = db;
         _hasher = hasher;
         _jwt = jwt;
@@ -38,11 +42,13 @@ public class AuthController : ApiControllerBase
 
     // ---------- Реєстрація ----------
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("register")]
     public Task<IActionResult> Register([FromBody] RegisterRequest r, CancellationToken ct) =>
         RegisterInternalAsync(r.FirstName, r.LastName, r.PhoneNumber, r.Email, r.Password, UserRole.Customer, null, null,
             r.BirthDate, r.MarketingOptIn, r.AcceptTerms, ct);
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("register-seller")]
     public Task<IActionResult> RegisterSeller([FromBody] RegisterSellerRequest r, CancellationToken ct) =>
         RegisterInternalAsync(r.FirstName, r.LastName, r.PhoneNumber, r.Email, r.Password, UserRole.Seller, r.ShopName, r.ShopDescription,
@@ -129,6 +135,7 @@ public class AuthController : ApiControllerBase
         return Ok(new MessageResponse("Електронну пошту підтверджено."));
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("resend-confirmation")]
     public async Task<IActionResult> ResendConfirmation([FromBody] EmailRequest r, CancellationToken ct)
     {
@@ -142,15 +149,26 @@ public class AuthController : ApiControllerBase
 
     // ---------- Вхід ----------
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login([FromBody] LoginRequest r, CancellationToken ct)
     {
         var user = await FindByLoginAsync(r.Login, ct);
 
-        if (user?.PasswordHash == null) return Fail(401, "Невірний логін або пароль.", "INVALID_CREDENTIALS");
+        var attempts = LoginGuard.KeyFor(user?.Id, r.Login);
+        if (await _guard.IsLockedAsync(attempts, ct))
+            return Fail(429, "Забагато невдалих спроб входу. Спробуйте через 15 хвилин.", "LOGIN_LOCKED");
 
-        var verify = _hasher.VerifyHashedPassword(user, user.PasswordHash, r.Password);
-        if (verify == PasswordVerificationResult.Failed) return Fail(401, "Невірний логін або пароль.", "INVALID_CREDENTIALS");
+        var verify = user?.PasswordHash == null
+            ? PasswordVerificationResult.Failed
+            : _hasher.VerifyHashedPassword(user, user.PasswordHash, r.Password);
+        if (user == null || verify == PasswordVerificationResult.Failed)
+        {
+            await _guard.FailedAsync(attempts, ct);
+            return Fail(401, "Невірний логін або пароль.", "INVALID_CREDENTIALS");
+        }
+
+        await _guard.ResetAsync(attempts, ct);
         if (verify == PasswordVerificationResult.SuccessRehashNeeded) user.PasswordHash = _hasher.HashPassword(user, r.Password);
 
         if (user.IsBlocked) return Fail(403, "Акаунт заблоковано.", "USER_BLOCKED");
@@ -160,6 +178,7 @@ public class AuthController : ApiControllerBase
         return await IssueTokensAsync(user, ct);
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("google")]
     public async Task<ActionResult<AuthResponse>> GoogleLogin([FromBody] GoogleLoginRequest r, CancellationToken ct)
     {
@@ -236,6 +255,7 @@ public class AuthController : ApiControllerBase
     // ---------- Пароль ----------
 
     /// <summary>У полі email можна передати й номер телефону - лист прийде на пошту, вказану в акаунті.</summary>
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest r, CancellationToken ct)
     {
@@ -253,6 +273,7 @@ public class AuthController : ApiControllerBase
         return Ok(new MessageResponse("Якщо акаунт існує, інструкцію надіслано на пошту."));
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest r, CancellationToken ct)
     {
@@ -268,6 +289,7 @@ public class AuthController : ApiControllerBase
         user.EmailConfirmed = true; // володіння поштою підтверджено
         await _db.SaveChangesAsync(ct);
         await RevokeAllAsync(user.Id, ct);
+        await _guard.ResetAsync(LoginGuard.KeyFor(user.Id, user.Email), ct); // новий пароль - нові спроби
 
         return Ok(new MessageResponse("Пароль змінено. Увійдіть з новим паролем."));
     }

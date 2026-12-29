@@ -88,6 +88,8 @@ public class AdminOrdersController : ApiControllerBase
     {
         if (!Enum.IsDefined(r.Status)) return Fail(400, "Невідомий статус.");
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await OrderStockHelper.LockAsync(_db, id, ct);
         var order = await _db.Orders.Include(o => o.Items).Include(o => o.PromoCode).FirstOrDefaultAsync(o => o.Id == id, ct);
         if (order == null) return Fail(404, "Замовлення не знайдено.");
 
@@ -112,14 +114,11 @@ public class AdminOrdersController : ApiControllerBase
 
         if (!string.IsNullOrWhiteSpace(r.TrackingNumber)) order.TrackingNumber = r.TrackingNumber.Trim();
         await _db.SaveChangesAsync(ct);
+        if (changed && r.Status is (OrderStatus.Cancelled or OrderStatus.Returned)) await OrderStockHelper.RestoreStockAsync(_db, order, ct);
+        await transaction.CommitAsync(ct);
 
         if (changed)
         {
-            if (r.Status is OrderStatus.Cancelled or OrderStatus.Returned)
-            {
-                await OrderStockHelper.RestoreStockAsync(_db, order, ct);
-            }
-
             await _email.TrySendAsync(_logger, order.CustomerEmail, $"Замовлення {order.OrderNumber}: {EmailTemplates.StatusLabel(order.Status)}",
                 EmailTemplates.OrderStatusChanged(order), ct);
         }

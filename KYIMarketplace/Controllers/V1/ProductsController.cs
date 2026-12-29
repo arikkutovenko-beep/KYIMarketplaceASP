@@ -77,15 +77,17 @@ public class ProductsController : ApiControllerBase
     [HttpGet("filters")]
     public async Task<ActionResult<ProductFiltersDto>> Filters([FromQuery] ProductListQuery f, CancellationToken ct)
     {
-        var key = await ProductCache.KeyAsync(_cache, "filters", TokenHasher.Sha256($"{f.Q?.Trim().ToLowerInvariant()}|{f.CategoryId}|{f.CategorySlug}|{string.Join(",", (f.CategoryIds ?? new()).Order())}")[..32], ct);
+        var key = await ProductCache.KeyAsync(_cache, "filters", TokenHasher.Sha256($"{f.Q?.Trim().ToLowerInvariant()}|{f.CategoryId}|{f.CategorySlug}|{string.Join(",", (f.CategoryIds ?? new()).Order())}|{f.OnSale}")[..32], ct);
         var cached = await _cache.GetAsync<ProductFiltersDto>(key, ct);
         if (cached != null) return cached;
 
         var baseQ = await ApplyScopeAsync(_db.Products.AsNoTracking(), f, ct);
+        // сторінка "Знижки": кількість у фільтрах має рахуватися лише серед акційних товарів
+        if (f.OnSale == true) baseQ = baseQ.Where(p => p.Variants.Any(v => v.OldPrice != null && v.OldPrice > v.Price));
 
-        var brands = (await baseQ.GroupBy(p => new { p.BrandId, p.Brand.Name })
-                .Select(g => new { g.Key.BrandId, g.Key.Name, Count = g.Count() }).ToListAsync(ct))
-            .OrderBy(x => x.Name).Select(x => new FacetDto(x.BrandId, x.Name, x.Count)).ToList();
+        var brands = (await baseQ.GroupBy(p => new { p.BrandId, p.Brand.Name, p.Brand.Slug })
+                .Select(g => new { g.Key.BrandId, g.Key.Name, g.Key.Slug, Count = g.Count() }).ToListAsync(ct))
+            .OrderBy(x => x.Name).Select(x => new FacetDto(x.BrandId, x.Name, x.Count, x.Slug)).ToList();
 
         var sellers = (await baseQ.GroupBy(p => new { p.SellerId, p.Seller.Name })
                 .Select(g => new { g.Key.SellerId, g.Key.Name, Count = g.Count() }).ToListAsync(ct))
@@ -138,13 +140,22 @@ public class ProductsController : ApiControllerBase
             .OrderByDescending(x => x.Count).ThenBy(x => x.NameUk)
             .Select(x => new CategoryFacetDto(x.CategoryId, x.Slug, x.NameUk, x.NameEn, x.Count)).ToList();
 
+        // Фасет "Колір": характеристика своя в кожному розділі, тож об'єднуємо за назвою кольору
+        var scopeIds = baseQ.Select(p => p.Id);
+        var colors = (await _db.ProductAttributeValues.AsNoTracking()
+                .Where(a => a.AttributeDefinition.IsColor && scopeIds.Contains(a.ProductId))
+                .GroupBy(a => new { a.ValueUk, a.ValueEn })
+                .Select(g => new { g.Key.ValueUk, g.Key.ValueEn, Count = g.Count() }).ToListAsync(ct))
+            .OrderByDescending(x => x.Count).ThenBy(x => x.ValueUk)
+            .Select(x => new AttributeValueFacetDto(x.ValueUk, x.ValueEn, x.Count, ColorPalette.HexOf(x.ValueEn))).ToList();
+
         // Фасет "Рейтинг": скільки товарів має N★ і вище
         var ratingRows = await baseQ.Where(p => p.ReviewsCount > 0).Select(p => p.AverageRating).ToListAsync(ct);
         var ratings = new[] { 4, 3, 2, 1 }.Select(n => new RatingFacetDto(n, ratingRows.Count(r => r >= n))).ToList();
 
         var total = await baseQ.CountAsync(ct);
 
-        var result = new ProductFiltersDto(min, max, brands, sellers, attributes, categories, ratings, total, PriceHistogram.Build(prices));
+        var result = new ProductFiltersDto(min, max, brands, sellers, attributes, categories, ratings, total, PriceHistogram.Build(prices), colors);
         await _cache.SetAsync(key, result, TimeSpan.FromMinutes(5), ct);
         return result;
     }
@@ -392,6 +403,12 @@ public class ProductsController : ApiControllerBase
             q = q.Where(p => brandIds.Contains(p.BrandId));
         }
 
+        if (f.BrandSlugs is { Count: > 0 })
+        {
+            var brandSlugs = f.BrandSlugs;
+            q = q.Where(p => brandSlugs.Contains(p.Brand.Slug));
+        }
+
         if (f.SellerIds is { Count: > 0 })
         {
             var sellerIds = f.SellerIds;
@@ -424,6 +441,12 @@ public class ProductsController : ApiControllerBase
         if (f.InStock == true) q = q.Where(p => p.Variants.Any(v => v.StockQuantity > 0));
         if (f.OnSale == true) q = q.Where(p => p.Variants.Any(v => v.OldPrice != null && v.OldPrice > v.Price));
 
+        if (f.Colors is { Count: > 0 })
+        {
+            var colors = f.Colors;
+            q = q.Where(p => p.AttributeValues.Any(a => a.AttributeDefinition.IsColor && colors.Contains(a.ValueEn)));
+        }
+
         if (f.Attr is { Count: > 0 })
         {
             var groups = f.Attr
@@ -454,8 +477,8 @@ public class ProductsController : ApiControllerBase
 
     private static string CacheKeyOf(ProductListQuery f) => string.Join("|",
         f.Q?.Trim().ToLowerInvariant(), f.CategoryId, f.CategorySlug,
-        string.Join(",", (f.BrandIds ?? new()).Order()), string.Join(",", (f.SellerIds ?? new()).Order()),
+        string.Join(",", (f.BrandIds ?? new()).Order()), string.Join(",", (f.BrandSlugs ?? new()).Order()), string.Join(",", (f.SellerIds ?? new()).Order()),
         f.MinPrice, f.MaxPrice, f.InStock, f.OnSale, f.MinRating, f.FreeDelivery,
         string.Join(",", (f.CategoryIds ?? new()).Order()),
-        string.Join(",", (f.Attr ?? new()).Order()), f.Sort);
+        string.Join(",", (f.Attr ?? new()).Order()), string.Join(",", (f.Colors ?? new()).Order()), f.Sort);
 }

@@ -82,9 +82,10 @@ public class OrdersController : ApiControllerBase
         var lines = await _cart.LoadAsync(uid, anon, ct);
         if (lines.Count == 0) return Fail(400, "Кошик порожній.", "CART_EMPTY");
 
-        // Товари (tracked - змінюватимемо SalesCount)
+        // Товари
         var ids = lines.Keys.ToList();
         var variants = await _db.ProductVariants
+            .AsNoTracking()
             .Include(v => v.Product)
             .Where(v => ids.Contains(v.Id) && v.Product.IsActive && v.Product.Seller.Status == SellerStatus.Approved)
             .ToListAsync(ct);
@@ -116,21 +117,23 @@ public class OrdersController : ApiControllerBase
 
         var giftWrapCost = r.GiftWrap ? CartPricing.GiftWrapPrice(_cfg) : 0m;
 
-        // Атомарне резервування складу (захист від продажу одного залишку двічі)
-        var reserved = new List<(Guid VariantId, int Qty)>();
-        foreach (var (variantId, qty) in lines)
+        // Усе нижче - одна транзакція: склад, лічильники, замовлення і кошик змінюються разом або не змінюються зовсім.
+        // Умова StockQuantity >= qty не дає продати один залишок двічі; сталий порядок рядків - щоб покупці не блокували одне одного.
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        foreach (var (variantId, qty) in lines.OrderBy(l => l.Key))
         {
             var rows = await _db.ProductVariants
                 .Where(v => v.Id == variantId && v.StockQuantity >= qty)
                 .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity - qty), ct);
 
-            if (rows == 0)
-            {
-                await ReleaseAsync(reserved, ct);
-                return Fail(409, "Хтось встиг купити частину товарів. Оновіть кошик.", "OUT_OF_STOCK");
-            }
+            if (rows == 0) return Fail(409, "Хтось встиг купити частину товарів. Оновіть кошик.", "OUT_OF_STOCK");
+        }
 
-            reserved.Add((variantId, qty));
+        foreach (var sold in variants.GroupBy(v => v.ProductId, v => lines[v.Id]).OrderBy(g => g.Key))
+        {
+            var qty = sold.Sum();
+            await _db.Products.Where(p => p.Id == sold.Key)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.SalesCount, p => p.SalesCount + qty), ct);
         }
 
         var order = new Order
@@ -169,23 +172,17 @@ public class OrdersController : ApiControllerBase
                 Quantity = qty,
                 SellerId = v.Product.SellerId
             });
-            v.Product.SalesCount += qty;
         }
 
         if (promo != null) promo.UsedCount++;
         _db.Orders.Add(order);
 
-        try
-        {
-            await _db.SaveChangesAsync(ct);
-        }
-        catch
-        {
-            await ReleaseAsync(reserved, CancellationToken.None);
-            throw;
-        }
+        await _db.SaveChangesAsync(ct);
+        if (uid != null) await _cart.ClearAsync(uid, null, ct);
+        await transaction.CommitAsync(ct);
 
-        await _cart.ClearAsync(uid, anon, ct);
+        // кошик гостя лежить у Redis, тож очищаємо його лише після успішного збереження замовлення
+        if (uid == null) await _cart.ClearAsync(null, anon, CancellationToken.None);
 
         string? paymentUrl = null;
         if (order.PaymentMethod == PaymentMethod.OnlineCard)
@@ -315,6 +312,8 @@ public class OrdersController : ApiControllerBase
     public async Task<ActionResult<OrderDto>> Cancel(Guid id, CancellationToken ct)
     {
         var uid = CurrentUserId;
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await OrderStockHelper.LockAsync(_db, id, ct);
         var order = await _db.Orders.Include(o => o.Items).Include(o => o.PromoCode)
             .FirstOrDefaultAsync(o => o.Id == id && o.UserId == uid, ct);
         if (order == null) return Fail(404, "Замовлення не знайдено.");
@@ -330,6 +329,7 @@ public class OrdersController : ApiControllerBase
         foreach (var item in order.Items) item.FulfillmentStatus = FulfillmentStatus.Cancelled;
         await _db.SaveChangesAsync(ct);
         await OrderStockHelper.RestoreStockAsync(_db, order, ct);
+        await transaction.CommitAsync(ct);
 
         await _email.TrySendAsync(_logger, order.CustomerEmail, $"Замовлення {order.OrderNumber}: скасовано",
             EmailTemplates.OrderStatusChanged(order), ct);
@@ -360,15 +360,6 @@ public class OrdersController : ApiControllerBase
     {
         public string? TransactionId { get; set; }
         public string? Status { get; set; }
-    }
-
-    private async Task ReleaseAsync(List<(Guid VariantId, int Qty)> reserved, CancellationToken ct)
-    {
-        foreach (var (variantId, qty) in reserved)
-        {
-            await _db.ProductVariants.Where(v => v.Id == variantId)
-                .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity + qty), ct);
-        }
     }
 
     private async Task<string> GenerateOrderNumberAsync(CancellationToken ct)
